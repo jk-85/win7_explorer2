@@ -1,8 +1,11 @@
-# Explorer2 v40
+# Explorer2 - Dual Pane Windows 7 Explorer
 
-![Explorer2 – Hauptfenster](screenshot.png)
+![Explorer2 – Hauptfenster](screenshot.jpg)
 
-Dateimanager mit zwei nativen Windows-Explorer-Ansichten für Windows 7 SP1 und Windows 10 (x64).
+Dateimanager mit zwei nativen Windows-Explorer-Ansichten für Windows 7 SP1 und Windows 10 (x64)
+* Mutli-Tab Unterstützung
+* Mit editierbarer zip und 7z Dateiunterstützung
+* Windows Favoriten
 
 ## Features
 
