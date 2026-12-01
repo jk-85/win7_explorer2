@@ -73,7 +73,9 @@ static void async_cancel(AsyncJob *j){if(j)j->cancelled=1;}
 typedef struct {int n;} ArcStamp;typedef struct {int n;} ArcTemp;
 static HANDLE arc_open_original(LPCWSTR f,ArcStamp *s){assert(archive_absolute_path(f)&&archive_7z_name(f));s->n=1;return (HANDLE)1;}
 static BOOL CloseHandle(HANDLE h){assert(h==(HANDLE)1);return 1;}
-static BOOL arc_find_engine(LPWSTR e,int cap){assert(cap==PATH_CAP);e[0]=0;return engine_ok;}
+typedef struct {LPCWSTR path;} ArcEngine;
+static BOOL arc_prepare_engine(ArcEngine *e){if(!engine_ok)return 0;e->path=L"C:\\temp\\7za.exe";return 1;}
+static void arc_release_engine(ArcEngine *e){e->path=NULL;}
 static ArcTemp *arc_new_temp(void){return CoTaskMemAlloc(sizeof(ArcTemp));}
 static void arc_free_temp(ArcTemp *t){CoTaskMemFree(t);}
 static BOOL arc_list(LPCWSTR exe,LPCWSTR file,ArcTemp *t,ArcEntry **e,BOOL *encrypted,BOOL *special){assert(exe&&file&&t);*encrypted=*special=0;*e=fixture();read_calls++;return 1;}

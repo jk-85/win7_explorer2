@@ -18,7 +18,6 @@
 #define ARC_COPY 1u
 #define ARC_MAX_ITEMS 200000u
 #define ARC_TEMP_CAP 260
-#define ARC_HKLM ((HANDLE)(UINT_PTR)(long long)(LONG)0x80000002u)
 typedef struct {DWORD length;void *security;BOOL inherit;} ArcSecurity;
 typedef struct {DWORD cb;LPWSTR reserved,desktop,title;DWORD x,y,xsize,ysize,xchars,ychars,fill,flags;unsigned short show,reserved2;unsigned char *reserved_ptr;HANDLE in,out,err;} ArcStartup;
 typedef struct {HANDLE process,thread;DWORD pid,tid;} ArcProcess;
@@ -93,22 +92,7 @@ static void arc_remove_tree(LPCWSTR path){
 static void arc_free_temp(ArcTemp *t){if(t){arc_remove_tree(t->path);CoTaskMemFree(t);}}
 static ArcTemp *arc_retain_temp(ArcTemp *t){if(t){t->next=arc_retained;arc_retained=t;}return t;}
 static void arc_cleanup_temps(void){while(arc_retained){ArcTemp *t=arc_retained;arc_retained=t->next;arc_free_temp(t);}}
-static BOOL arc_engine_candidate(LPWSTR dir,int cap,LPCWSTR exe){
-    if(!archive_absolute_path(dir))return 0;int n=lstrlenW(dir),k=lstrlenW(exe);if(n+k+2>cap)return 0;
-    if(dir[n-1]!=L'\\')dir[n++]=L'\\';lstrcpynW(dir+n,exe,cap-n);DWORD a=GetFileAttributesW(dir);return a!=ARC_INVALID&&!(a&ARC_DIR);
-}
-static BOOL arc_find_engine(LPWSTR out,int cap){
-    /* Search the installed engine only, never the current directory or PATH. */
-    static const LPCWSTR names[]={L"Path64",L"Path",L"Path32"};static const DWORD views[]={0x00010000u,0x00020000u,0};
-    for(unsigned root=0;root<2;root++)for(unsigned view=0;view<3;view++)for(unsigned k=0;k<3;k++){
-        DWORD bytes=(DWORD)cap*sizeof(WCHAR);out[0]=out[cap-1]=0;
-        LONG result=RegGetValueW(root?FAVORITE_HKCU:ARC_HKLM,L"Software\\7-Zip",names[k],0x6u|views[view],NULL,out,&bytes);
-        if(!result&&bytes>=sizeof(WCHAR)&&bytes<=(DWORD)cap*sizeof(WCHAR)&&!(bytes%sizeof(WCHAR))&&!out[bytes/sizeof(WCHAR)-1]&&arc_engine_candidate(out,cap,L"7z.exe"))return 1;
-    }
-    static const LPCWSTR locations[]={L"%ProgramW6432%\\7-Zip",L"%ProgramFiles%\\7-Zip",L"%ProgramFiles(x86)%\\7-Zip"};
-    for(unsigned i=0;i<sizeof(locations)/sizeof(*locations);i++){DWORD n=ExpandEnvironmentStringsW(locations[i],out,(DWORD)cap);if(n&&n<=(DWORD)cap&&arc_engine_candidate(out,cap,L"7z.exe"))return 1;}
-    out[0]=0;return 0;
-}
+#include "archive_embedded_engine.inc"
 /* Execute a fixed executable with quoted argv, inherited NUL stdin, a file or
    NUL stdout, no window, no stderr prompts. Exit code zero alone is success. */
 static BOOL arc_run_impl(LPCWSTR exe,LPCWSTR cwd,LPCWSTR output,const LPCWSTR *args,int *progress,int phase){

@@ -59,7 +59,7 @@ static const UiTranslation ui_translations[]={
     {L"Hauptfenster konnte nicht erstellt werden.",L"Could not create the main window."},
     {L"Navigationsbaum konnte nicht erstellt werden.",L"Could not create the navigation tree."},
     {L"7z-Archiv wird verarbeitet ...",L"Processing 7z archive ..."},
-    {L"7-Zip nicht gefunden. Bitte 7-Zip installieren (7z.exe).",L"7-Zip not found. Please install 7-Zip (7z.exe)."},
+    {L"Integriertes 7-Zip fehlt oder konnte nicht gestartet werden.",L"Bundled 7-Zip is missing or could not be started."},
     {L"7z-Archiv nicht erreichbar.",L"7z archive is unavailable."},
     {L"Archiv wurde geändert. Bitte mit F5 aktualisieren.",L"The archive has changed. Press F5 to refresh."},
     {L"Verschlüsselte oder spezielle Archive können hier nicht geändert werden.",L"Encrypted or special archives cannot be modified here."},

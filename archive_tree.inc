@@ -53,9 +53,9 @@ static BOOL archive_tree_copy_directories(NavNode *root,ArcEntry *entries){
 static void archive_tree_work(AsyncJob *base){
     ArchiveTreeRequest *r=(ArchiveTreeRequest*)base;ArcStamp stamp={0};BOOL encrypted=0,special=0;
     HANDLE h=arc_open_original(r->file,&stamp);if(h==INVALID_HANDLE_VALUE){base->result=E_FAIL;return;}
-    LPWSTR exe=CoTaskMemAlloc(PATH_CAP*sizeof(WCHAR));ArcTemp *tmp=NULL;
-    BOOL ok=exe&&arc_find_engine(exe,PATH_CAP)&&(tmp=arc_new_temp())&&arc_list(exe,r->file,tmp,&r->entries,&encrypted,&special)&&arc_current_stamp(r->file,&stamp);
-    if(tmp)arc_free_temp(tmp);if(exe)CoTaskMemFree(exe);CloseHandle(h);base->result=ok?S_OK:E_FAIL;
+    ArcEngine engine={0};ArcTemp *tmp=NULL;
+    BOOL ok=arc_prepare_engine(&engine)&&(tmp=arc_new_temp())&&arc_list(engine.path,r->file,tmp,&r->entries,&encrypted,&special)&&arc_current_stamp(r->file,&stamp);
+    if(tmp)arc_free_temp(tmp);arc_release_engine(&engine);CloseHandle(h);base->result=ok?S_OK:E_FAIL;
 }
 static void archive_tree_dispose(AsyncJob *base){
     ArchiveTreeRequest *r=(ArchiveTreeRequest*)base;arc_free_entries(r->entries);if(r->file)CoTaskMemFree(r->file);CoTaskMemFree(r);
@@ -77,7 +77,7 @@ static BOOL populate_archive_node(HANDLE h,BOOL expand){
     if(root->load_job){if(expand)((ArchiveTreeRequest*)root->load_job)->expand=1;return 0;}
     if(!expand&&root->load_failed)return 0;
     /* If the archive is already open, reuse its verified listing instead of
-       calling 7z.exe a second time just to synchronize the tree. */
+       calling the bundled 7za.exe a second time just to synchronize the tree. */
     ArchiveView *v=valid(active)?tabs[active].archive:NULL;
     if(v&&!lstrcmpiW(v->file,root->archive_path)&&archive_tree_copy_directories(root,v->entries))return archive_tree_fill(h,root,root);
     ArchiveTreeRequest *r=CoTaskMemAlloc(sizeof(*r));if(!r)return 0;*r=(ArchiveTreeRequest){0};

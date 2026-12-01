@@ -104,7 +104,7 @@ static LPCWSTR archive_address(int slot){return archive_is_active(slot)?tabs[slo
 static HWND archive_window(int slot){return archive_is_active(slot)?tabs[slot].archive->list:NULL;}
 static int archive_count(int slot){return archive_is_active(slot)?(int)SendMessageW(tabs[slot].archive->list,ARC_LVM_GETITEMCOUNT,0,0):0;}
 static void archive_status_error(int slot,int outcome){
-    LPCWSTR status=outcome==ARC_NO_ENGINE?L"7-Zip nicht gefunden. Bitte 7-Zip installieren (7z.exe).":outcome==ARC_NO_FILE?L"7z-Archiv nicht erreichbar.":outcome==ARC_CHANGED?L"Archiv wurde geändert. Bitte mit F5 aktualisieren.":outcome==ARC_PROTECTED?L"Verschlüsselte oder spezielle Archive können hier nicht geändert werden.":outcome==ARC_COLLISION?L"Dateiname existiert bereits im Archiv. Nichts wurde überschrieben.":outcome==ARC_NOT_SUPPORTED?L"Archiv enthält nicht unterstützte Pfade oder Einträge.":L"7z-Vorgang fehlgeschlagen (Datei, Pfad, Passwort oder Archiv prüfen).";
+    LPCWSTR status=outcome==ARC_NO_ENGINE?L"Integriertes 7-Zip fehlt oder konnte nicht gestartet werden.":outcome==ARC_NO_FILE?L"7z-Archiv nicht erreichbar.":outcome==ARC_CHANGED?L"Archiv wurde geändert. Bitte mit F5 aktualisieren.":outcome==ARC_PROTECTED?L"Verschlüsselte oder spezielle Archive können hier nicht geändert werden.":outcome==ARC_COLLISION?L"Dateiname existiert bereits im Archiv. Nichts wurde überschrieben.":outcome==ARC_NOT_SUPPORTED?L"Archiv enthält nicht unterstützte Pfade oder Einträge.":L"7z-Vorgang fehlgeschlagen (Datei, Pfad, Passwort oder Archiv prüfen).";
     set_status(slot,status);if(visible(slot))MessageBoxW(mainwin,ui_text(status),app_title,MB_OK|MB_ICONWARNING);
 }
 static void archive_update_address(int slot){
@@ -320,7 +320,8 @@ static void archive_job_work(AsyncJob *job){
     ArchiveRequest *r=(ArchiveRequest*)job;r->outcome=ARC_FAIL;ArcStamp stamp={0};if(arc_write_operation(r->op)||r->op==ARC_OP_SHA256)arc_report(&r->progress,ARC_STAGE_PREPARE,-1);
     DWORD attr=GetFileAttributesW(r->path);if(attr!=ARC_INVALID&&(attr&ARC_DIR)&&r->op==ARC_OP_OPEN){r->outcome=r->folder?ARC_FAIL:ARC_IS_FOLDER;return;}
     HANDLE h=arc_open_original(r->path,&stamp);if(h==INVALID_HANDLE_VALUE){r->outcome=ARC_NO_FILE;return;}
-    LPWSTR exe=CoTaskMemAlloc(PATH_CAP*sizeof(WCHAR));if(!exe||!arc_find_engine(exe,PATH_CAP)){r->outcome=ARC_NO_ENGINE;goto done;}
+    ArcEngine engine={0};if(!arc_prepare_engine(&engine)){r->outcome=ARC_NO_ENGINE;goto done;}
+    LPCWSTR exe=engine.path;
     if(r->op!=ARC_OP_OPEN&&r->op!=ARC_OP_REFRESH&&!arc_same_stamp(&stamp,&r->stamp)){r->outcome=ARC_CHANGED;goto done;}
     r->temp=arc_new_temp();if(!r->temp)goto done;
     if(r->op==ARC_OP_OPEN||r->op==ARC_OP_REFRESH){
@@ -339,7 +340,7 @@ static void archive_job_work(AsyncJob *job){
         }
     }else if(arc_extract_inputs(exe,r->path,r->temp,r->inputs)&&arc_current_stamp(r->path,&stamp))r->outcome=ARC_OK;
     if(r->outcome==ARC_OK){if(r->op==ARC_OP_OPEN)SHParseDisplayName(r->path,NULL,&r->file_pidl,0,NULL);job->result=S_OK;}
- done:if(exe)CoTaskMemFree(exe);if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);
+ done:arc_release_engine(&engine);if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);
     if(arc_write_operation(r->op)||r->op==ARC_OP_SHA256||r->op==ARC_OP_OPEN||r->op==ARC_OP_REFRESH||r->outcome!=ARC_OK){arc_free_temp(r->temp);r->temp=NULL;}
 }
 static void archive_job_dispose(AsyncJob *job){
