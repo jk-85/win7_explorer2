@@ -1,0 +1,183 @@
+Explorer2 v40 – build validation
+Build: clang x86_64-pc-windows-msvc, lld-link, -Werror, successful.
+Explorer2.exe: PE32+ executable for MS Windows 6.01 (GUI), x86-64, 6 sections
+b7e5a377a162308274763b3a97b9723ae8d5d5bffc64ec5721903a1b1a27fe78  Explorer2.exe
+MajorOSystemVersion	6
+MinorOSystemVersion	1
+MajorSubsystemVersion	6
+MinorSubsystemVersion	1
+Subsystem		00000002	(Windows GUI)
+	DLL Name: advapi32.dll
+	DLL Name: comctl32.dll
+	DLL Name: gdi32.dll
+	DLL Name: kernel32.dll
+	DLL Name: mpr.dll
+	DLL Name: ole32.dll
+	DLL Name: propsys.dll
+	DLL Name: shell32.dll
+	DLL Name: user32.dll
+	DLL Name: uxtheme.dll
+Host regression tests: 48/48 passed.
+The new archive tree test uses AddressSanitizer and UndefinedBehaviorSanitizer.
+Windows GUI and real 7-Zip integration have not been tested on Windows.
+
+--- test_address_view.c: PASS ---
+48392 popup hit-test cases; 8 exact slider anchors; all slider pixel/position round trips passed.
+7421 address layouts; 36 Computer-policy cases; 8 view presets; 5-step cycle; 225 slider positions passed.
+
+--- test_archive_listing.c: PASS ---
+Archive listing: UTF-16, Unicode paths, inferred folders, 64-bit sizes, encryption/link flags, malformed listings, 18 unsafe paths, and Windows argument quoting passed.
+
+--- test_archive_open.c: PASS ---
+7z path and quoting policy passed.
+7z Shell service: 240 default-command cases; native ZIP/multiselect passthrough, independent sites, cancellation, stale results and COM lifetime passed.
+
+--- test_async_jobs.c: PASS ---
+Async worker tests: independent lane limits, zero-timeout polling, running/queued cancellation, canceled late-result suppression, initialization/start errors, reentrant finish callback, nonwaiting shutdown passed.
+
+--- test_column_apply.c: PASS ---
+Column-model tests passed: unchanged OK, width-only, show/hide, ordering, fixed widths, failures and rollback.
+
+--- test_favorite_context_policy.c: PASS ---
+Favorites context policy: native Delete aliases, German/English labels, safe standard verbs, unknown/extension verbs blocked passed.
+
+--- test_favorite_drop_refresh.c: PASS ---
+Favorites exact-gap insertion: 360 cases; stable viewport, order, expansion, handles, and whole-row hit testing passed.
+Favorites drop refresh: 1760 viewport/order/selection combinations; stable handles, append/default order, duplicate identities, startup and incomplete-scan safeguards passed.
+
+--- test_favorite_order_store.c: PASS ---
+Favorites persistence: 720 exact restart permutations; defaults, Unicode, case-insensitive filenames, missing/new entries, invalid registry, read/write/alloc errors passed.
+
+--- test_favorite_remove.c: PASS ---
+Favorites removal: 6160 file-safety assertions; context cancellation, directory/reparse protection, delete failures, default persistence, private hiding and pane refresh passed.
+
+--- test_favorite_reorder.c: PASS ---
+In file included from /mnt/data/work_explorer/test_favorite_reorder.c:65:
+/mnt/data/work_explorer/favorite_reorder.inc:6:9: warning: 'TVGN_DROPHILITE' macro redefined [-Wmacro-redefined]
+    6 | #define TVGN_DROPHILITE 8u
+      |         ^
+/mnt/data/work_explorer/test_favorite_reorder.c:20:9: note: previous definition is here
+   20 | #define TVGN_DROPHILITE 8
+      |         ^
+1 warning generated.
+Favorites reorder: 91520 move/gap cases, stable handles, mouse insert mark, capture/cancel, auto-scroll, outside drop and refresh retention passed.
+
+--- test_favorite_shell_view.c: PASS ---
+Favorites native options: folder-scoped placement/order flags, icon-mode auto-arrange clearing, unsupported interfaces and no ordinary-folder changes passed (mock COM).
+
+--- test_favorites.c: PASS ---
+Favorites priority, alphabetical remainder, and 1792 attribute/filter assertions passed.
+
+--- test_navigation_buttons.c: PASS ---
+1536 owner-draw state cases; pane routing, focus, hover, disable and fallback rendering passed (mock Win32).
+
+--- test_navigation_policy.c: PASS ---
+Friendly namespace display, Kürzlich alias, filesystem paths, independent panes and 50700 travel-history transitions passed.
+
+--- test_portable_tree.c: PASS ---
+Portable tree: 14 mocked enumerations; localized Computer identification, Control Panel namespace filtering, PTP/bindable cameras, non-folder filtering, USB arrival/removal, stable handles, failed/late results normal-folder isolation, 7z file discovery, native ZIP/7z provider preservation and fake/reparse/virtual archive filtering passed.
+
+--- test_scroll_cursor.c: PASS ---
+Cursor scroll: registry default, persistence across simulated restart, invalid/missing values, write failure; 288 routing pairs, guards, exact wheel data, no cross-app routing passed.
+
+--- test_splitter.c: PASS ---
+5718216 layout cases passed; navigation clamp, both 1px dividers, and center/drag limits verified.
+
+--- test_splitter_input.c: PASS ---
+Mock Win32 input: both 11px hit zones, client/nonclient routing, cross-control double click, cursor, capture and cancellation passed.
+177821 hit-test cases and 2222 offset-preserving drag sequences passed.
+
+--- test_status_counts.c: PASS ---
+Status tests: exact German counts, singular/zero/loading/errors, visible pair only, independent updates, tab switches, no redundant repaints, COM releases, splitter alignment passed.
+
+--- test_travel_targets.c: PASS ---
+Travel target tests: back/forward target order, branching, same destination, failed navigation, cache divergence, PIDL lifetime passed.
+
+--- test_tree_drop.c: PASS ---
+527 Favorites drop-policy and filename tests passed.
+
+--- test_tree_scroll.c: PASS ---
+Tree scrollbar: 65250 range/page cases, both directions, line/page/thumb input, resize/disable, large range, no-op update and fallback passed.
+
+--- test_ui_policy.c: PASS ---
+89440 tab moves; 95680 drag-gap mappings; 152 focus cases; 128 F6 pane pairs passed.
+
+--- test_v23_features.c: PASS ---
+Known folders: registered redirected paths, fallback failures, and 10000 exact/scoped alias approval combinations passed.
+Address subclass: 29091 dispatch, path-component and rendered-whitespace cases passed; first focus, repeat blank click, font metrics, scrolled text, independent panes and long paths.
+Metadata: exact image/audio/video/size formatting, property failures, selection identities, two-pane independence, cancellation, stale results and tab switches passed.
+
+--- test_v31_policies.c: PASS ---
+v31 policies: native dynamic captions and verbs, exact 64-bit rounded KB, 990 comparator transitivity checks, 816 phase codes, split progress tokens and 500499 exact copy percentages passed.
+
+--- test_v32_policies.c: PASS ---
+v32 policies: 48 desktop lookup/dispatch cases, 76 registry default/persistence cases, exact reclaimed tab height passed.
+
+--- test_v33_archive_edits.c: PASS ---
+v33 archive edit policies: recursive/multi-delete, synthetic folders, Unicode-safe names, case-only rename, exact manifest, collision/stale rejection, empty archive, SHA-256 hex and allocation cleanup passed.
+
+--- test_v34_properties.c: PASS ---
+v34 properties: 25 exact metadata/format checks, recursive and multi-selection totals, solid/unknown packed sizes, uint64 overflow, 10,000 selected entries, and cleanup passed.
+
+--- test_v36_search.c: PASS ---
+v36 search: 14 filename matching cases, 7z subpaths, 25-entry MRU, cross-tab side isolation, duplicates, registry reload and malformed data passed.
+
+--- test_v37_history_icons.c: PASS ---
+v37 history rows: 32 rendered icon/text rows, correct selection/focus colors, both panes, offline paths without registry or Shell calls during painting, icon and allocation cleanup passed.
+
+--- test_v37_search.c: PASS ---
+v37 search: 294 scoped COM success/failure/null-result cases, query fidelity, exact scope, all releases, no protocol activation; history path icon classes and 52 drive-letter cases passed.
+
+--- test_v38_dates.c: PASS ---
+v38 typed date COM: 44 success and injected failure cases, date-only search folder, local-midnight conversion, VT_FILETIME values, range AND and combined filter ownership passed.
+
+--- test_v38_filters.c: PASS ---
+v38 filters: 1000 repeat selections, canonical/UI aliases, quoted literals, capacity safety, date/range/operators and 292194 calendar day transitions passed.
+
+--- test_v40_tree.c: PASS ---
+v40 7z tree: lazy directory-only population, nested selection, empty folders, cached listing reuse, navigation, refresh, unsafe-path rejection, missing engine, changed/stale listing and cleanup passed.
+
+--- test_menu_template.py: PASS ---
+Menu resource verified; 64 optional-command combinations retain both required commands and restore exact menu positions.
+
+--- test_native_view.py: PASS ---
+Native view rollback: 125928 full-client layout cases and 28314 TAB/Shift+TAB focus cases passed; no synthetic row or custom view.
+
+--- test_v25_integration.py: PASS ---
+v25 integration: dark removal, direct scroll checkbox, site lifetime wiring, and 88 explicit-address gating cases passed.
+
+--- test_v26_integration.py: PASS ---
+v26 integration: 4096 poll guard combinations, wraparound, nonoverlapping refresh, Favorites save/restore and direct device navigation wiring passed.
+
+--- test_v27_integration.py: PASS ---
+v27 viewport/no-rebuild contract preserved by v28 direct insertion.
+
+--- test_v28_integration.py: PASS ---
+v28 integration: 96 favorite hover cases (no Shell target calls), ordinary drop delegation and 16 cleanup/viewport cases passed.
+
+--- test_v29_integration.py: PASS ---
+v29 integration: archive routing, staged add/extract, copy-only OLE, worker dispatch, star drop, safe Delete label passed (source checks).
+
+--- test_v30_integration.py: PASS ---
+v30: 31 selection, queue/failure, and guard combinations; stale row/identity and selection-failure checks passed.
+
+--- test_v31_integration.py: PASS ---
+native history resolver: 32 live-state combinations, canonical precedence, localized captions, disabled/invalid/submenu rejection passed (mock COM).
+v31 integration: real native command routing, keyboard edit isolation, column notification and refresh sort, progress worker/GUI lifecycle, copy-test-commit order passed.
+
+--- test_v33_integration.py: PASS ---
+v33 icons and clipboard: system list sharing, extension cache, fallback, CF_UNICODETEXT transfer and 16 failure/ownership combinations passed (mock Win32).
+v33 integration: context command routing, selection paint, system icons, read-only checksum path, clone/test/manifest/commit guards passed (source checks).
+
+--- test_v34_integration.py: PASS ---
+v34 properties UI: 23-control native dialog template, single/folder/multi-selection text, modal guard, no-selection/pending guard, icons and allocation/error cleanup passed (mock Win32).
+v34 integration: Eigenschaften last, Nach oben removed only from context menu, selection guard, native sheet, main-menu and Alt+Enter routing verified.
+
+--- test_v38_integration.py: PASS ---
+v38 UI: 200 repeated filter selections with exact end caret and 800 locked address refreshes, both panes and normal-navigation unlock passed.\n
+
+--- test_v39_help.py: PASS ---
+v39 help: menu anchor, native read-only scrolling dialog, 3 close paths, 4 fallback paths, 8 date examples and 5 size query aliases verified (mock Win32).
+
+--- test_v40_tab_label.py: PASS ---
+v40 tab headings: 32 dual-pane search combinations, same-scope tabs, archive subfolders, search fallback and native URI guard passed.
