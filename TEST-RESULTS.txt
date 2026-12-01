@@ -1,0 +1,68 @@
+test_address_view.c 0
+test_archive_listing.c 0
+test_archive_open.c 0
+test_async_jobs.c 0
+test_column_apply.c 0
+test_embedded_engine.c 0
+test_favorite_context_policy.c 0
+test_favorite_drop_refresh.c 0
+test_favorite_order_store.c 0
+test_favorite_remove.c 0
+test_favorite_reorder.c 0
+test_favorite_shell_view.c 0
+test_favorites.c 0
+test_folder_view_state.c 0
+test_grouping.c 0
+test_navigation_buttons.c 0
+test_navigation_policy.c 0
+test_portable_tree.c 0
+test_scroll_cursor.c 0
+test_splitter.c 0
+test_splitter_input.c 0
+test_status_counts.c 0
+test_travel_targets.c 0
+test_tree_drop.c 0
+test_tree_scroll.c 0
+test_ui_policy.c 0
+test_v23_features.c 0
+test_v31_policies.c 0
+test_v32_policies.c 0
+test_v33_archive_edits.c 0
+test_v34_properties.c 0
+test_v36_search.c 0
+test_v37_history_icons.c 0
+test_v37_search.c 0
+test_v38_dates.c 0
+test_v38_filters.c 0
+test_v40_tree.c 0
+test_view_native.c 0
+test_view_wheel.c 0
+test_win10_size.c 0
+test_7zip_resource.py 0
+test_archive_type_column.py 0
+test_language.py 0
+test_menu_template.py 0
+test_native_view.py 0
+test_search_edit.py 0
+test_v25_integration.py 0
+test_v26_integration.py 0
+test_v27_integration.py 0
+test_v28_integration.py 0
+test_v29_integration.py 0
+test_v30_integration.py 0
+test_v31_integration.py 0
+test_v33_integration.py 0
+test_v34_integration.py 0
+test_v38_integration.py 0
+test_v39_help.py 0
+test_v40_tab_label.py 0
+
+58/58 host suites passed. C test suites use AddressSanitizer and UndefinedBehaviorSanitizer.
+
+Actual final executable resource/PE checks:
+RCDATA 7001: 1328640 bytes, SHA-256 dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa
+RCDATA 7002: 5188 bytes, SHA-256 39d2187b942cc88818dd959e53c6b7dddd152097a42061467c4d56050168d646
+All 21 original Explorer2 resources preserved
+Windows 7-targeted x64 GUI executable: 1923072 bytes, SHA-256 05918f3cb3a0105b66c55da427117dabd3e786a8fd88397695d98a4613a03bf9
+
+Native Windows execution, archive CLI round-trip and GUI tests not performed (Linux host, no Windows runtime).
