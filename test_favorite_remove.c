@@ -72,6 +72,8 @@ static void request_favorite_refresh(void){tree_refresh++;}
 static void request_tree_sync(void){tree_sync++;}
 static void update_item_counts(void){counts++;}
 static void forget_removed_favorite(const FavoriteSource *s){assert(s&&!navigation_depth);}
+static int lstrcmpW(LPCWSTR a,LPCWSTR b){while(*a&&*a==*b)a++,b++;return *a-*b;}
+#include "localization.h"
 #include "favorite_remove.inc"
 static FavoriteSource src(LPCWSTR filename,int kind,int priority){FavoriteSource s={0};lstrcpynW(s.filename,filename,260);s.kind=kind;s.priority=priority;return s;}
 static void reset(void){

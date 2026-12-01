@@ -29,6 +29,9 @@ static int root_of(int slot){return slot<0?-1:slot&~1;}
 static LRESULT SendMessageW(HWND,UINT,WPARAM,LPARAM);
 static int archive_is_active(int slot){(void)slot;return 0;}
 static int archive_count(int slot){(void)slot;return 0;}
+typedef int BOOL;
+static int lstrcmpW(LPCWSTR a,LPCWSTR b){while(*a&&*a==*b)a++,b++;return *a-*b;}
+#include "localization.h"
 #include "status_counts.inc"
 static WCHAR texts[3][64],tips[3][64];static int edges[3],parts,sets[3];
 static void copy(WCHAR *dest,const WCHAR *src){int n=0;while(src[n]){assert(n<63);dest[n]=src[n];n++;}dest[n]=0;}
@@ -71,6 +74,7 @@ int main(void){
     active=-1;layout_status_parts(g);assert(parts==1);
     active=4;layout_status_parts(g);invalidate_item_counts();update_item_counts();assert(eq(texts[1],L"304 Elemente")&&eq(texts[2],L"305 Elemente"));
     for(int i=0;i<6;i++)assert(folders[i].queries==folders[i].releases);
+    ui_english=1;format_item_count_lang(1,out,ui_english);assert(eq(out,L"1 item"));format_item_count_lang(300,out,ui_english);assert(eq(out,L"300 items"));status_message(L"Bereit");assert(eq(texts[0],L"Ready"));ui_english=0;
     /* Exercise the shared layout calculations as well. */
     assert(split_ratio_from_x(g,g.split_x)>=0);
     puts("Status tests: exact German counts, singular/zero/loading/errors, visible pair only, independent updates, tab switches, no redundant repaints, COM releases, splitter alignment passed.");

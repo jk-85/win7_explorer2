@@ -18,6 +18,7 @@ typedef int BOOL;typedef uint32_t DWORD,UINT;typedef uintptr_t WPARAM;typedef in
 #define TVIF_TEXT 1u
 #define TVIF_CHILDREN 0x40u
 #define TVE_EXPAND 2u
+#define NODE_FAVORITES 1
 #define NODE_FAVORITE_LINK 2
 #define NAV_SB_HORZ 0
 #define NAV_SIF_CURRENT 7u
@@ -30,7 +31,7 @@ static int lstrcmpiW(LPCWSTR a,LPCWSTR b){while(*a&&fold(*a)==fold(*b)){a++;b++;
 static LPWSTR lstrcpynW(LPWSTR d,LPCWSTR s,int n){int i=0;while(i<n-1&&s[i]){d[i]=s[i];i++;}d[i]=0;return d;}
 #include "favorite_remove_policy.h"
 #include "favorites_order.h"
-typedef struct {PIDL pidl,favorite_target;void *icon_job,*target_job;FavoriteSource source;WCHAR label[260];} NavNode;
+typedef struct {int kind;PIDL pidl,favorite_target;void *icon_job,*target_job;FavoriteSource source;WCHAR label[260];} NavNode;
 typedef struct FavoriteEntry {struct FavoriteEntry *next;PIDL pidl;WCHAR label[260];int priority;FavoriteSource source;} FavoriteEntry;
 static FavoriteEntry *favorite_entries;
 static NavNode root_node,nodes[128],desktop,camera;
@@ -51,7 +52,7 @@ static void scroll_tree_to(int pos){restore_scroll_calls++;scroll_pos=pos;}
 static HANDLE insert_node(HANDLE parent,HANDLE after,PIDL pidl,PIDL relative,LPCWSTR label,int kind,BOOL expand){
     assert(parent==favorites_root&&!relative&&kind==NODE_FAVORITE_LINK&&!expand&&count<128);
     int i=0;if(after==TVI_LAST)i=count;else if(after!=TVI_FIRST){while(i<count&&rows[i]!=after)i++;assert(i<count);i++;}
-    NavNode *n=&nodes[count];*n=(NavNode){0};n->pidl=pidl;lstrcpynW(n->label,label,260);
+    NavNode *n=&nodes[count];*n=(NavNode){0};n->kind=kind;n->pidl=pidl;lstrcpynW(n->label,label,260);
     memmove(rows+i+1,rows+i,(count-i)*sizeof(*rows));rows[i]=n;count++;
     if(force_jump){top=&camera;scroll_pos=97;}return n;
 }
@@ -63,6 +64,9 @@ static LRESULT SendMessageW(HWND h,UINT m,WPARAM w,LPARAM l){
     if(m==TVM_SETITEMW){FAV_TVITEMW *item=(FAV_TVITEMW*)l;assert(!w);if(item->mask==TVIF_CHILDREN){assert(item->hItem==favorites_root);children_flag=item->cChildren;}else assert(item->mask==TVIF_TEXT&&item->pszText);return 1;}
     assert(0);return 0;
 }
+static int lstrcmpW(LPCWSTR a,LPCWSTR b){while(*a&&*a==*b)a++,b++;return *a-*b;}
+#include "localization.h"
+#include "favorite_text.inc"
 #include "favorite_drop_refresh.inc"
 static BOOL tree_expanded(HANDLE h){assert(h==favorites_root);return manual_expanded;}
 static BOOL favorite_row_rect(HANDLE h,RECT *r){if(h==favorites_root){*r=(RECT){0,0,180,20};return 1;}for(int i=0;i<count;i++)if(h==rows[i]){*r=(RECT){0,20+i*20,180,40+i*20};return 1;}return 0;}

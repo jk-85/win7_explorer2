@@ -3,9 +3,9 @@ from pathlib import Path
 import subprocess, tempfile
 p=Path(__file__).resolve().parent
 main=(p/'explorer2.c').read_text(); arc=(p/'archive_pane.inc').read_text(); nav=(p/'async_navigation.inc').read_text(); factory=(p/'search_folder.inc').read_text()
-assert 'SetDisplayName(factory,L"Suchergebnisse")' in factory and 'SetDisplayName(factory,query)' not in factory
+assert 'SetDisplayName(factory,english?L"Search results":L"Suchergebnisse")' in factory and 'SetDisplayName(factory,query)' not in factory
 assert 'lstrcpynW(t->label,*t->search_scope_label?t->search_scope_label:L"Suchergebnisse",128)' in main
-assert 'else if(search_parsing_name(t->path))lstrcpynW(t->label,L"Suchergebnisse",128);' in main
+assert 'else if(search_parsing_name(t->path)){t->label_generated=1;lstrcpynW(t->label,L"Suchergebnisse",128);}' in main
 assert 'lstrcpynW(r->label,r->path,n)' not in nav
 label=arc[arc.index('static LPCWSTR archive_tab_label('):arc.index('static LPCWSTR archive_address(')]
 update=main[main.index('static void update_label('):main.index('static void request_tree_sync(void);')]
@@ -13,15 +13,16 @@ mock=r'''
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-typedef uint16_t WCHAR;typedef const WCHAR *LPCWSTR;typedef WCHAR *LPWSTR;typedef int BOOL;typedef uintptr_t WPARAM;typedef intptr_t LPARAM;
+typedef uint16_t WCHAR;typedef const WCHAR *LPCWSTR;typedef WCHAR *LPWSTR;typedef int BOOL;typedef unsigned UINT;typedef uintptr_t WPARAM;typedef intptr_t LPARAM;
 static int lstrlenW(LPCWSTR s){int n=0;while(s[n])n++;return n;}
 static int lstrcmpW(LPCWSTR a,LPCWSTR b){while(*a&&*a==*b)a++,b++;return *a-*b;}
 static int lstrcmpiW(LPCWSTR a,LPCWSTR b){return lstrcmpW(a,b);}
 static LPWSTR lstrcpynW(LPWSTR d,LPCWSTR s,int cap){int i=0;while(i+1<cap&&s[i])d[i]=s[i],i++;d[i]=0;return d;}
+#include "localization.h"
 #include "search_policy.h"
 static LPCWSTR arc_basename(LPCWSTR p){LPCWSTR last=p;for(;*p;p++)if(*p==L'\\')last=p+1;return last;}
 typedef struct {LPCWSTR address;} ArchiveView;
-typedef struct {ArchiveView *archive;BOOL search_result;WCHAR label[128],search_scope_label[128],search_query[1024];LPCWSTR address;} Pane;
+typedef struct {ArchiveView *archive;BOOL search_result,label_generated,search_scope_generated;WCHAR label[128],search_scope_label[128],search_query[1024];LPCWSTR address;} Pane;
 static Pane tabs[2];static int closing,statusbar,tabbar=1;
 static int valid(int s){return s>=0&&s<2;}
 static int visible(int s){return valid(s);}
@@ -50,6 +51,7 @@ int main(void){
     tabs[1].address=tabs[0].address;lstrcpynW(tabs[1].search_scope_label,L"Documents",128);update_label(1);assert(!lstrcmpW(heading,L"Documents"));
     ArchiveView v={L"D:\\files.7z\\nested"};tabs[1].archive=&v;update_label(1);assert(!lstrcmpW(heading,L"Documents | nested"));
     tabs[0].search_scope_label[0]=0;assert(!lstrcmpW(archive_tab_label(0),L"Suchergebnisse"));
+    ui_english=1;assert(!lstrcmpW(archive_tab_label(0),L"Search results"));lstrcpynW(tabs[0].search_scope_label,L"Favoriten",128);tabs[0].search_scope_generated=0;assert(!lstrcmpW(archive_tab_label(0),L"Favoriten"));tabs[0].search_scope_generated=1;assert(!lstrcmpW(archive_tab_label(0),L"Favorites"));
     assert(search_parsing_name(L"search-ms:query=secret")&&search_parsing_name(L"SEARCH-MS:displayname=secret")&&!search_parsing_name(L"C:\\search-ms:test")&&!search_parsing_name(L"search"));
     puts("v40 tab headings: 32 dual-pane search combinations, same-scope tabs, archive subfolders, search fallback and native URI guard passed.");return 0;
 }

@@ -37,7 +37,19 @@ int main(void){
     recent_record_address(0,L"search-ms:query=x");assert(address_recent[0].count==25);eq(address_recent[0].item[0],L"C:\\Folder15");
     recent_record_query(0,L"*.mp4");recent_record_query(1,L"Größe");recent_record_query(0,L"System.Size:>100MB");recent_record_query(2,L"*.MP4");assert(search_recent[0].count==2&&search_recent[1].count==1);eq(search_recent[0].item[0],L"*.mp4");
     recent_shutdown();assert(!allocated);recent_init();assert(address_recent[0].count==25&&address_recent[1].count==2);eq(address_recent[0].item[0],L"C:\\Folder15");eq(address_recent[0].item[24],L"C:\\Folder05");eq(address_recent[1].item[0],L"\\\\Server\\Share");eq(search_recent[0].item[0],L"*.mp4");eq(search_recent[1].item[0],L"Größe");recent_shutdown();assert(!allocated);
+    /* Simulate an existing 25-entry registry value from older Explorer2. */
+    RecentStrings legacy={0};
+    for(int i=0;i<25;i++){WCHAR q[]=L"Size:>00MB";q[6]=(WCHAR)('0'+i/10);q[7]=(WCHAR)('0'+i%10);assert(recent_push(&legacy,q,RECENT_LIMIT));}
+    recent_save(&legacy,search_values[0]);recent_free(&legacy);assert(!allocated);
+    recent_init();assert(search_recent[0].count==10&&search_recent[1].count==1);eq(search_recent[0].item[0],L"Size:>24MB");eq(search_recent[0].item[9],L"Size:>15MB");
+    /* Migration rewrites the on-disk history, too. */
+    assert(registry[2].bytes==(10*11+1)*sizeof(WCHAR));
+    for(int i=0;i<30;i++){WCHAR q[]=L"DateModified:01.12.20" L"00";q[20]=(WCHAR)('0'+i/10);q[21]=(WCHAR)('0'+i%10);recent_record_query(1,q);}
+    assert(search_recent[1].count==10&&search_recent[0].count==10&&address_recent[0].count==25);
+    recent_record_query(0,L"Size:>20MB");eq(search_recent[0].item[0],L"Size:>20MB");assert(search_recent[0].count==10);
+    recent_record_query(0,L"Size:>100MB");eq(search_recent[0].item[0],L"Size:>100MB");eq(search_recent[0].item[1],L"Size:>20MB");eq(search_recent[0].item[9],L"Size:>16MB");
+    recent_shutdown();assert(!allocated);recent_init();assert(search_recent[0].count==10&&search_recent[1].count==10);eq(search_recent[0].item[0],L"Size:>100MB");eq(search_recent[0].item[9],L"Size:>16MB");assert(address_recent[0].count==25);recent_shutdown();assert(!allocated);
     WCHAR bad[]={L'x',L'y',L'z'};RegSetKeyValueW(1,L"Software\\Explorer2",keys[0],7,bad,sizeof(bad));recent_init();assert(!address_recent[0].count);recent_shutdown();assert(!allocated);
     for(int i=0;i<4;i++)free(registry[i].data);
-    printf("v36 search: 14 filename matching cases, 7z subpaths, 25-entry MRU, cross-tab side isolation, duplicates, registry reload and malformed data passed.\n");
+    printf("v36 search: 14 filename matching cases, 7z subpaths, 25-entry address MRU, 10-entry search MRU and legacy migration, cross-tab side isolation, duplicates, registry reload and malformed data passed.\n");
 }

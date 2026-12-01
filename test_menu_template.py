@@ -7,7 +7,7 @@ b=bytes(int(x,16) for x in re.findall(r'0x([0-9a-f]{2})\b',h))
 base=menu(b)
 assert Path('merged_menu.txt').read_text()=='\n'.join(lines(base))+'\n'
 help_menu=next(x for x in base if x['id']==33024)['children']
-assert [item['id'] for item in help_menu]==[28817,0,41218]
+assert [item['id'] for item in help_menu]==[41218]
 assert '41220' not in Path('merged_menu.txt').read_text()
 view=next(x for x in base if x['id']==32896)['children']
 ids=[x['id'] for x in view]

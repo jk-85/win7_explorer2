@@ -35,7 +35,8 @@ static PIDL ILClone(PIDL p){return p?pidl(pid(p)):NULL;}
 static BOOL ILIsEqual(PIDL a,PIDL b){return a&&b&&pid(a)==pid(b);}
 static PIDL ILCombine(PIDL a,PIDL b){assert(a&&b);return pidl(pid(a)*100+pid(b));}
 #include "known_folder_names.h"
-#define KNOWN_ALTERNATES 4
+#define KNOWN_ALTERNATES 8
+#include "win10_policy.h"
 #define SIGDN_FILESYSPATH_NAV 0x80058000u
 #define SIGDN_DESKTOPABSOLUTEPARSING 0x80028000u
 #define SFGAO_FOLDER 0x20000000u
@@ -48,6 +49,7 @@ static HRESULT SHGetKnownFolderPath(const GUID *id,DWORD flags,HANDLE token,LPWS
 static HRESULT SHParseDisplayName(LPCWSTR path,void *bind,PIDL *out,DWORD mask,DWORD *attrs){
     assert(!bind);*out=NULL;if(attrs)*attrs=0;if(fail_parse)return E_FAIL;
     int id=!lstrcmpiW(path,known_path(&FOLDERID_Desktop))?10:!lstrcmpiW(path,known_path(&FOLDERID_Downloads))?20:!lstrcmpiW(path,L"shell:Desktop")?12:!lstrcmpiW(path,L"shell:Downloads")?22:-1;
+    if(id<0){if(!lstrcmpiW(path,win10_known_this_pc(KNOWN_DESKTOP)))id=13;else if(!lstrcmpiW(path,win10_known_this_pc(KNOWN_DOWNLOADS)))id=24;else if(!lstrcmpiW(path,L"::{088E3905-0323-4B02-9826-5D99428E115F}"))id=25;}
     if(id<0)return E_FAIL;*out=pidl(id);if(attrs)*attrs=mask&SFGAO_FOLDER;return S_OK;
 }
 static HRESULT SHGetKnownFolderIDList(const GUID *id,DWORD flags,HANDLE token,PIDL *out){
@@ -57,7 +59,7 @@ static HRESULT SHGetKnownFolderIDList(const GUID *id,DWORD flags,HANDLE token,PI
 static HRESULT SHGetNameFromIDList(PIDL p,UINT kind,LPWSTR *out){
     int id=pid(p);*out=NULL;
     if(kind==SIGDN_FILESYSPATH_NAV){if(id==10||id==11||id==12)*out=taskstr(known_path(&FOLDERID_Desktop));else if(id>=20&&id<=23)*out=taskstr(known_path(&FOLDERID_Downloads));else if(id==99)*out=taskstr(L"C:\\Unrelated");}
-    else if(kind==SIGDN_DESKTOPABSOLUTEPARSING){if(id==0)*out=taskstr(L"Desktop");else if(id==23)*out=taskstr(L"shell:Downloads");else *out=taskstr(L"C:\\Other");}
+    else if(kind==SIGDN_DESKTOPABSOLUTEPARSING){if(id==0)*out=taskstr(L"Desktop");else if(id==23)*out=taskstr(L"shell:Downloads");else if(id==13)*out=taskstr(win10_known_this_pc(KNOWN_DESKTOP));else if(id==24)*out=taskstr(win10_known_this_pc(KNOWN_DOWNLOADS));else if(id==25)*out=taskstr(L"::{088E3905-0323-4B02-9826-5D99428E115F}");else *out=taskstr(L"C:\\Other");}
     return *out?S_OK:E_FAIL;
 }
 #include "known_folder_navigation.inc"
@@ -72,11 +74,27 @@ static void test_known(void){
     }
     fail_path=fail_parse=fail_no_alias=fail_default=0;
     for(int id=0;id<=99;id++){
-        NavRequest r={.target=pidl(id)};prepare_known_alternates(&r);Pane t={.approved_pidl=r.target};
+        NavRequest r={.target=pidl(id)};prepare_known_alternates(&r,0);Pane t={.approved_pidl=r.target};
         for(int i=0;i<KNOWN_ALTERNATES;i++)t.approved_alternates[i]=r.alternates[i];
         for(int d=0;d<=99;d++){PIDL p=pidl(d);BOOL same=approved_destination(&t,p);BOOL desktop=(id==0||(id>=10&&id<=12))&&(d==0||(d>=10&&d<=12));BOOL download=id>=20&&id<=23&&d>=20&&d<=23;assert(same==(id==d||desktop||download));CoTaskMemFree(p);}
         for(int i=0;i<KNOWN_ALTERNATES;i++)CoTaskMemFree(r.alternates[i]);CoTaskMemFree(r.target);
     }
+    assert(!win10_client_version(6,1,7601,1)&&!win10_client_version(10,0,22000,1)&&!win10_client_version(10,0,17763,3));
+    assert(win10_client_version(10,0,10240,1)&&win10_client_version(10,0,19045,1));
+    assert(!win10_known_folder_alias(L"C:\\Downloads")&&!win10_known_folder_alias(L"Desktop"));
+    for(int k=1;k<=2;k++)for(int mask=0;mask<16;mask++){
+        fail_path=mask&1;fail_parse=mask&2;fail_no_alias=mask&4;fail_default=mask&8;PIDL p=NULL;
+        HRESULT hr=win10_known_folder_target(k,&p);int expect=!fail_no_alias?k*10+1:!(fail_path||fail_parse)?k*10:!fail_default?(k==1?0:23):-1;
+        assert(pid(p)==expect&&FAILED(hr)==(expect<0));CoTaskMemFree(p);
+    }
+    fail_path=fail_parse=fail_no_alias=fail_default=0;
+    for(int id=0;id<=99;id++){
+        NavRequest r={.target=pidl(id)};prepare_known_alternates(&r,1);Pane t={.approved_pidl=r.target};
+        for(int i=0;i<KNOWN_ALTERNATES;i++)t.approved_alternates[i]=r.alternates[i];
+        for(int d=0;d<=99;d++){PIDL p=pidl(d);BOOL same=approved_destination(&t,p);BOOL desktop=(id==0||(id>=10&&id<=13))&&(d==0||(d>=10&&d<=13));BOOL download=id>=20&&id<=25&&d>=20&&d<=25;assert(same==(id==d||desktop||download));CoTaskMemFree(p);}
+        for(int i=0;i<KNOWN_ALTERNATES;i++)CoTaskMemFree(r.alternates[i]);CoTaskMemFree(r.target);
+    }
+    assert(allocations==0);puts("Win10 gate and additional exact This PC aliases passed.");
     assert(allocations==0);puts("Known folders: registered redirected paths, fallback failures, and 10000 exact/scoped alias approval combinations passed.");
 }
 /* Address subclass contract, including native font metrics and scrolling. */
@@ -178,6 +196,7 @@ static ULONG enum_release(NavEnum *e){assert(e);return 0;}
 static const NavEnumVtbl enumv={enum_next,enum_release};static NavEnum enumeration={&enumv};
 static HRESULT items(FolderView *v,UINT flags,const GUID *iid,void **out){assert(v&&flags==SVGIO_SELECTION);*out=NULL;if(iid==&IID_DropItemArray&&selection_provider==0)*out=&array;else if(iid!=&IID_DropItemArray&&selection_provider==1)*out=&enumeration;return *out?S_OK:E_FAIL;}
 static const FolderViewVtbl viewv={items};static FolderView folderview={&viewv};
+static BOOL ui_english;
 #include "selection_metadata.inc"
 static int property_mode,properties,clears,releases,store_failure;
 static const LPCWSTR property_names[]={L"System.Image.HorizontalSize",L"System.Image.VerticalSize",L"System.Video.FrameWidth",L"System.Video.FrameHeight",L"System.Media.Duration",L"System.Video.TotalBitrate",L"System.Video.EncodingBitrate",L"System.Audio.EncodingBitrate",L"System.Size",L"System.ItemTypeText"};

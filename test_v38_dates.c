@@ -52,7 +52,7 @@ int main(void){
     condition_factory.v=&date_v.base;folder_factory.v=&factory_v.base;leaf1.v=leaf2.v=compound.v=other.v=array.v=&unknown;
     expected[0]=(SearchDate){2023,5,20};expected[1]=(SearchDate){2023,5,21};expected_ops[0]=6;expected_ops[1]=3;expect_leaves=2;expect_other=0;expect_compound=1;
     unsigned tests=0;for(fail_at=0;fail_at<=14;fail_at++){
-        reset();PIDL result=NULL;HRESULT hr=make_search_folder(L"DateModified:20.05.2023",scope,&result);
+        reset();PIDL result=NULL;HRESULT hr=make_search_folder(L"DateModified:20.05.2023",scope,&result,0,0);
         if(!fail_at){assert(hr==S_OK&&result&&leaf_calls==2&&tz_calls==2&&compound_calls==1&&stage==14);CoTaskMemFree(result);}else assert(FAILED(hr)&&!result&&stage==fail_at);assert(!refs&&!allocs);tests++;
     }
     SearchDateBounds bounds={.from={2023,5,20},.to={2023,5,21},.lower=1,.upper=1};

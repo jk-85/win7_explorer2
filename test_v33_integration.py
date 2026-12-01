@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(['clang','-std=c11','-O2','-fshort-wchar','-I',str(p),str(c),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 # Source assertions cover the integration boundaries, not runtime semantics.
-for label in ['Löschen','Neuer Ordner','Umbennen','SHA256 Summe in Zwischenablage kopieren']:
+for label in ['Löschen','Neuer Ordner','Umbenennen','SHA256 Summe in Zwischenablage kopieren']:
     assert f'L"{label}"' in pane
 assert 'archive_context_prepare(v))PostMessageW' in pane and 'UpdateWindow(v->list);v->context_generation=v->generation' in pane
 assert 'ARC_LVS_SHAREIMAGELISTS|0x0001u' in pane and 'archive_init_icons(v);' in pane and 'i.image=archive_file_icon(e)' in pane

@@ -48,7 +48,7 @@ static BOOL filter_favorite_menu(ContextMenu *cm,HMENU popup,int depth){
         int action=favorite_menu_item_action(cm,info.wID,label);
         if(action==FAVORITE_MENU_REMOVE){
             MENUITEMINFOW safe={0};safe.cbSize=sizeof(safe);safe.fMask=MIIM_ID|MIIM_FTYPE|MIIM_STATE|MIIM_STRING;
-            safe.wID=FAVORITE_REMOVE_COMMAND;safe.dwTypeData=(LPWSTR)FAVORITE_DELETE_LABEL;
+            safe.wID=FAVORITE_REMOVE_COMMAND;safe.dwTypeData=(LPWSTR)ui_text(FAVORITE_DELETE_LABEL);
             if(InsertMenuItemW(popup,(UINT)i,1,&safe)){RemoveMenu(popup,(UINT)i+1,MF_BYPOSITION);replaced=1;continue;}
         }
         if(action!=FAVORITE_MENU_NATIVE){MENUITEMINFOW disabled={0};disabled.cbSize=sizeof(disabled);disabled.fMask=MIIM_STATE;disabled.fState=info.fState|MFS_DISABLED;SetMenuItemInfoW(popup,(UINT)i,1,&disabled);}
@@ -101,7 +101,7 @@ static void run_tree_context(void){
             UINT limit=(UINT)hr&0xffffu;
             if(favorite){
                 favorite_menu_native=cm;favorite_menu_limit=limit;
-                if(!filter_favorite_menu(cm,popup,0)){AppendMenuW(popup,MF_SEPARATOR,0,NULL);AppendMenuW(popup,MF_STRING,FAVORITE_REMOVE_COMMAND,FAVORITE_DELETE_LABEL);}
+                if(!filter_favorite_menu(cm,popup,0)){AppendMenuW(popup,MF_SEPARATOR,0,NULL);AppendMenuW(popup,MF_STRING,FAVORITE_REMOVE_COMMAND,ui_text(FAVORITE_DELETE_LABEL));}
             }
             if(!FAILED(cm->v->QueryInterface(cm,&IID_IContextMenu3,(void**)&tree_menu_ex))&&tree_menu_ex)tree_menu_exversion=3;
             else if(!FAILED(cm->v->QueryInterface(cm,&IID_IContextMenu2,(void**)&tree_menu_ex))&&tree_menu_ex)tree_menu_exversion=2;

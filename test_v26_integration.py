@@ -6,7 +6,7 @@ s=(p/'shared_tree.inc').read_text(); main=(p/'explorer2.c').read_text(); tree=(p
 assert 'save_favorite_order();' in reorder and 'if(restore_saved_favorite_order())favorites_manual_order=1;else retain_favorite_order();' in s
 assert s.index('if(restore_saved_favorite_order())') < s.index('fill_favorites(expanded,r->root)')
 assert 'tree_pending_direct=n->portable_branch;' in s and 'queue_nav(slot,NULL,pidl,!direct,0,fav,0,0)' in s
-assert 'async_poll();archive_progress_tick();poll_computer_tree();sync_tree_scroll();update_item_counts();' in main
+assert 'async_poll();archive_progress_tick();poll_view_wheel();poll_folder_views();poll_computer_tree();sync_tree_scroll();update_item_counts();' in main
 assert 'r->job.lane=ASYNC_TREE;' in tree and 'n->load_job)return 0;' in tree
 fn=s[s.index('static void poll_computer_tree(void)'):s.index('static void expand_node(HANDLE node)')]
 mock=r'''

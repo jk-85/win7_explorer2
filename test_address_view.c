@@ -2,7 +2,6 @@
 #include <stdio.h>
 #include "splitter_layout.h"
 #include "address_layout.h"
-#include "computer_view_policy.h"
 #include "view_policy.h"
 #include "view_popup_geometry.h"
 int main(void){
@@ -16,12 +15,6 @@ int main(void){
         assert(g.view_x==g.new_x+g.button_width+ADDRESS_BUTTON_GAP);
         assert(g.view_x+g.view_width==width);
         cases++;
-    }
-    for(unsigned mode=0;mode<=8;mode++){
-        assert(computer_view_mode(0,0,mode)==0);
-        assert(computer_view_mode(0,1,mode)==FVM_TILE);
-        assert(computer_view_mode(1,1,mode)==FVM_TILE);
-        assert(computer_view_mode(1,0,mode)==(mode?mode:FVM_DETAILS));
     }
     unsigned mode;int size;
     for(unsigned i=0;i<VIEW_COUNT;i++){
@@ -78,6 +71,6 @@ int main(void){
     SplitGeometry g=split_geometry(724,SPLITTER_CENTER,TREE_DEFAULT_WIDTH);
     assert(g.left>=SPLITTER_MIN_PANE && g.right>=SPLITTER_MIN_PANE);
     assert(split_ratio_from_x(g,g.split_x)==SPLITTER_CENTER || g.left-g.right==1);
-    printf("%lu address layouts; 36 Computer-policy cases; 8 view presets; 5-step cycle; %d slider positions passed.\n",cases,VIEW_SLIDER_MAX+1);
+    printf("%lu address layouts; 8 view presets; 5-step cycle; %d slider positions passed.\n",cases,VIEW_SLIDER_MAX+1);
     return 0;
 }

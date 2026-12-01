@@ -14,7 +14,7 @@ assert 'if(search_kind)t->search_address_locked=1;else if(!same)t->search_addres
 assert 'refresh_address(' not in extract(ui,'static void search_execute(', 'static void combo_populate(')
 assert 'search_lock_address(slot);search_cancel_timer(slot);t->search_filter_pending=0;search_set_text(t,L"");' in ui
 assert 'if(v->address&&lstrcmpiW(v->address,s))p->search_address_locked=0' in archive
-assert 'return friendly_address(t->search_scope_path,t->search_scope_label);' in main
+assert 'return localized_friendly_address(t->search_scope_path,t->search_scope_generated?ui_text(t->search_scope_label):t->search_scope_label);' in main
 assert 'if(!t->search_address_locked)return;' in ui
 functions=extract(ui,'static void search_lock_address(', 'static void search_reset(')+extract(ui,'static void search_apply_filter(', 'static void search_execute(')+extract(main,'static void refresh_address(', 'static void set_status(')
 mock=r'''
@@ -38,6 +38,7 @@ static Pane tabs[2];static WCHAR fields[4][PATH_CAP],address_display_check[PATH_
 static const LPCWSTR ready=L"Bereit";
 static BOOL valid(int slot){return slot>=0&&slot<2;}
 static void cancel_timer(int slot){cancelled[slot]++;}
+static void search_schedule(int slot){assert(valid(slot));}
 static void cancel_address_request(int slot){nav_cancelled[slot]++;}
 static void *CoTaskMemAlloc(size_t n){return alloc_fail?NULL:malloc(n);}
 static void CoTaskMemFree(void *p){free(p);}

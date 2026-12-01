@@ -7,7 +7,7 @@ read=lambda n:(root/n).read_text()
 pane=read('archive_pane.inc'); ui=read('archive_ui_helpers.inc'); props=read('archive_properties.inc'); menu=read('menu_impl.inc')
 ctx=pane[pane.index('static void archive_context(int slot)'):pane.index('static BOOL archive_list_notify')]
 assert 'L"Nach oben"' not in ctx
-assert ctx.rindex('AppendMenuW(m,')==ctx.index('AppendMenuW(m,MF_STRING|(n?0:ARC_MF_DISABLED),8,L"Eigenschaften")')
+assert ctx.rindex('AppendMenuW(m,')==ctx.index('AppendMenuW(m,MF_STRING|(n?0:ARC_MF_DISABLED),8,ui_text(L"Eigenschaften"))')
 assert 'else if(cmd==8&&n)archive_properties(slot)' in ctx
 assert 'if(id==ID_PROPERTIES||id==28691){archive_properties(slot);return 1;}' in pane
 assert 'if(GetKeyState(VK_MENU)<0)archive_properties(slot);else archive_open_row' in pane
@@ -44,6 +44,8 @@ static const WCHAR app_title[]=L"Explorer2";static BOOL menu_command_running;
 static int lstrlenW(LPCWSTR p){int n=0;while(p[n])n++;return n;}
 static LPWSTR lstrcpynW(LPWSTR d,LPCWSTR s,int n){LPWSTR p=d;if(n){while(--n&&*s)*d++=*s++;*d=0;}return p;}
 static int lstrcmpW(LPCWSTR p,LPCWSTR q){while(*p&&*p==*q){p++;q++;}return (int)*p-*q;}
+
+#include "localization.h"
 static int up(int c){return c>='a'&&c<='z'?c-32:c;}
 static int lstrcmpiW(LPCWSTR p,LPCWSTR q){while(*p&&up(*p)==up(*q)){p++;q++;}return up(*p)-up(*q);}
 static int allocs,fail_alloc,fail_sheet,errors,destroyed,opens,icon_set;
@@ -82,7 +84,7 @@ checks=r'''
 static unsigned skipstr(const unsigned short *p,unsigned at){while(p[at])at++;return at+1;}
 static void check_template(const unsigned short *p){
     assert(p==arc_dialog_template&&p[4]==23&&p[7]==330&&p[8]==211);
-    unsigned at=11;assert(!lstrcmpW(p+at,L"Allgemein"));at=skipstr(p,at);assert(p[at++]==9);assert(!lstrcmpW(p+at,L"Segoe UI"));at=skipstr(p,at);
+    unsigned at=11;assert(!lstrcmpW(p+at,ui_text(L"Allgemein")));at=skipstr(p,at);assert(p[at++]==9);assert(!lstrcmpW(p+at,L"Segoe UI"));at=skipstr(p,at);
     int edits=0,labels=0,icons=0;
     for(int i=0;i<23;i++){if(at&1)at++;unsigned style=p[at]|((unsigned)p[at+1]<<16);int id=p[at+8];assert(p[at+4]+p[at+6]<=330&&p[at+5]+p[at+7]<=211);at+=9;
         LPCWSTR cls=p+at;at=skipstr(p,at);at=skipstr(p,at);assert(p[at++]==0);

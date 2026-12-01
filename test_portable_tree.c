@@ -114,6 +114,9 @@ static HICON ImageList_GetIcon(HANDLE h,int i,UINT f){(void)h;(void)i;(void)f;re
 static int ImageList_ReplaceIcon(HANDLE h,int i,HICON icon){(void)h;(void)i;(void)icon;return -1;}
 static BOOL DestroyIcon(HICON h){(void)h;return 1;}
 static HRESULT resolve_tree_link(PIDL *p){(void)p;return E_FAIL;}
+static BOOL win10_compat;
+#define KNOWN_DESKTOP 1
+static HRESULT win10_known_folder_target(int kind,PIDL *p){(void)kind;*p=NULL;return E_FAIL;}
 #include "async_tree.inc"
 static void set_items(const Item *items,int n){memcpy(entries,items,n*sizeof(Item));entry_count=n;fail_after=-1;enum_fails=0;}
 static void run(HANDLE h,BOOL refresh){NavNode *n=h;assert(queue_tree_request(h,!refresh,refresh));AsyncJob *j=n->load_job;j->work(j);j->finish(j);j->dispose(j);assert(!n->load_job&&!tree_syncing&&!navigation_depth);}

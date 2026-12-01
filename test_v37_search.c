@@ -57,10 +57,10 @@ int main(void){
     const LPCWSTR canon[]={L"*.mp4",L"Größe & Sonderzeichen",L"System.Size:>100MB",L"System.DateModified:heute",L"search-ms:query=abc",L"System.Size:>100MB",L"System.DateModified:heute"};
     int tests=0;for(int side=0;side<2;side++)for(unsigned q=0;q<sizeof(queries)/sizeof(*queries);q++){
         expected_scope=(void*)(uintptr_t)(side+1);expected_query=queries[q];expected_canonical=canon[q];
-        for(fail_at=0;fail_at<=12;fail_at++){step=refs=releases=0;null_at=0;PIDL result=NULL;HRESULT hr=make_search_folder(expected_query,expected_scope,&result);assert(!refs);if(!fail_at){assert(hr==S_OK&&result&&step==12&&releases==7);CoTaskMemFree(result);}else assert(FAILED(hr)&&!result&&step==fail_at);assert(!allocs);tests++;}
-        fail_at=0;const int nulls[]={1,2,4,5,6,7,8,12};for(unsigned k=0;k<sizeof(nulls)/sizeof(*nulls);k++){null_at=nulls[k];step=refs=releases=0;PIDL result=NULL;assert(FAILED(make_search_folder(expected_query,expected_scope,&result))&&!result&&!refs&&!allocs&&step==null_at);tests++;}
+        for(fail_at=0;fail_at<=12;fail_at++){step=refs=releases=0;null_at=0;PIDL result=NULL;HRESULT hr=make_search_folder(expected_query,expected_scope,&result,0,0);assert(!refs);if(!fail_at){assert(hr==S_OK&&result&&step==12&&releases==7);CoTaskMemFree(result);}else assert(FAILED(hr)&&!result&&step==fail_at);assert(!allocs);tests++;}
+        fail_at=0;const int nulls[]={1,2,4,5,6,7,8,12};for(unsigned k=0;k<sizeof(nulls)/sizeof(*nulls);k++){null_at=nulls[k];step=refs=releases=0;PIDL result=NULL;assert(FAILED(make_search_folder(expected_query,expected_scope,&result,0,0))&&!result&&!refs&&!allocs&&step==null_at);tests++;}
     }
-    PIDL result=(void*)1;assert(FAILED(make_search_folder(L"",(void*)1,&result))&&!result);assert(FAILED(make_search_folder(L"a",NULL,&result))&&!result);
+    PIDL result=(void*)1;assert(FAILED(make_search_folder(L"",(void*)1,&result,0,0))&&!result);assert(FAILED(make_search_folder(L"a",NULL,&result,0,0))&&!result);
     struct {LPCWSTR path;BOOL mapped;int kind;} icons[]={
         {L"C:\\",0,HIST_DRIVE},{L"z:/",1,HIST_MAPPED_DRIVE},{L"Z:\\some\\folder",1,HIST_FOLDER},{L"\\\\Server",0,HIST_SERVER},{L"\\\\Server\\",0,HIST_SERVER},{L"\\\\Server\\Share",0,HIST_SHARE},{L"\\\\Server\\Share\\Folder",0,HIST_FOLDER},{L"C:\\Archive.7Z",0,HIST_7Z},{L"C:\\a.ZIP",0,HIST_ZIP},{L"C:\\a.7z\\sub",0,HIST_FOLDER},{L"C:\\Ordner",0,HIST_FOLDER},{L"Computer",0,HIST_COMPUTER},{L"",0,HIST_FOLDER},{L"\\\\?\\C:\\Ordner",0,HIST_FOLDER},{L"\\\\Server\\Share\\a.7z",0,HIST_7Z}};
     for(unsigned i=0;i<sizeof(icons)/sizeof(*icons);i++)assert(history_icon_kind(icons[i].path,icons[i].mapped)==icons[i].kind);

@@ -50,10 +50,11 @@ static BOOL read_pane_view(int slot,UINT *mode,int *size){
     Browser *b=tabs[slot].browser;FolderView2 *f=NULL;*mode=0;*size=-1;
     if(!FAILED(b->v->GetCurrentView(b,&IID_IFolderView2,(void**)&f))&&f){
         HRESULT hr=f->v->GetViewModeAndIconSize(f,mode,size);f->v->base.Release((FolderView*)f);
-        if(!FAILED(hr)&&*mode)return 1;
+        if(!FAILED(hr)&&*mode>=1&&*mode<=8)return 1;
     }
+    *mode=0;*size=-1;
     FolderView *base=NULL;if(FAILED(b->v->GetCurrentView(b,&IID_IFolderView,(void**)&base))||!base)return 0;
-    HRESULT hr=base->v->GetCurrentViewMode(base,mode);base->v->Release(base);return !FAILED(hr)&&*mode;
+    HRESULT hr=base->v->GetCurrentViewMode(base,mode);base->v->Release(base);return !FAILED(hr)&&*mode>=1&&*mode<=8;
 }
 static void update_view_button(int slot){
     if(!valid(slot)||!tabs[slot].view_button)return;
@@ -61,21 +62,19 @@ static void update_view_button(int slot){
     unsigned i=view_index(mode,size);Pane *t=&tabs[slot];
     if(i!=t->view_icon_index&&view_button_icons[i]){t->view_icon_index=i;SendMessageW(t->view_button,BM_SETIMAGE,IMAGE_ICON,(LPARAM)view_button_icons[i]);}
 }
-static BOOL set_pane_view(int slot,UINT mode,int size,BOOL report){
+#include "view_native.inc"
+static BOOL apply_pane_view(int slot,UINT mode,int size,BOOL report,BOOL alternate){
     if(!visible(slot)||tabs[slot].archive||!tabs[slot].browser||tabs[slot].busy||closing||navigation_depth)return 0;
-    Browser *b=tabs[slot].browser;FolderView2 *f=NULL;HRESULT hr=E_FAIL;
     navigation_depth++;
-    if(!FAILED(b->v->GetCurrentView(b,&IID_IFolderView2,(void**)&f))&&f){
-        hr=f->v->SetViewModeAndIconSize(f,mode,size);f->v->base.Release((FolderView*)f);
-    }else{
-        FolderView *base=NULL;if(!FAILED(b->v->GetCurrentView(b,&IID_IFolderView,(void**)&base))&&base){hr=base->v->SetCurrentViewMode(base,mode);base->v->Release(base);}
-    }
+    HRESULT hr=request_native_view(tabs[slot].browser,mode,size,alternate);
     navigation_depth--;
     if(FAILED(hr)&&report)set_status(slot,L"Diese Ansicht ist hier nicht verfügbar.");
-    if(!FAILED(hr))apply_favorite_positioning(slot);
+    if(!FAILED(hr)){apply_favorite_positioning(slot);sync_type_columns(&tabs[slot]);remember_ordinary_view(&tabs[slot]);}
     update_view_button(slot);return !FAILED(hr);
 }
+static BOOL set_pane_view(int slot,UINT mode,int size,BOOL report){return apply_pane_view(slot,mode,size,report,0);}
 static void cycle_view_button(int slot){
+    cancel_view_wheel_steps(slot);
     UINT mode;int size;if(!read_pane_view(slot,&mode,&size))return;
     unsigned i=view_index(mode,size);
     /* Skip unavailable modes, e.g. for specialized virtual folders. */
@@ -129,7 +128,7 @@ static void view_draw(VIEW_HDC dc){
         }
         if(view_button_icons[i])DrawIconEx(dc,VIEW_ICON_X,view_row_y[i]-8,view_button_icons[i],16,16,0,NULL,3);
         RECT text={VIEW_LABEL_X,view_row_y[i]-9,VIEW_POPUP_WIDTH-1,view_row_y[i]+9};
-        DrawTextW(dc,view_labels[i],-1,&text,0x20u|4u|0x800u); /* single line, vertically centered, no mnemonic */
+        DrawTextW(dc,ui_text(view_labels[i]),-1,&text,0x20u|4u|0x800u); /* single line, vertically centered, no mnemonic */
     }
     if(oldfont)SelectObject(dc,oldfont);if(font)DeleteObject(font);
 }
@@ -150,12 +149,12 @@ static void view_set_hot(int row){
 static void view_commit_row(unsigned row){
     if(row>=VIEW_COUNT)return;
     int slot=view_popup_slot;
-    close_view_popup();set_pane_view(slot,view_modes[row],view_sizes[row],1);
+    cancel_view_wheel_steps(slot);close_view_popup();set_pane_view(slot,view_modes[row],view_sizes[row],1);
     if(visible(slot)&&tabs[slot].view_button)SetFocus(tabs[slot].view_button);
 }
 static void view_apply_slider(int pos,BOOL snap){
     HWND h=view_popup;if(!h||view_popup_applying||view_popup_building)return;
-    int slot=view_popup_slot;UINT mode;int size;view_slider_choice(pos,&mode,&size);
+    int slot=view_popup_slot;cancel_view_wheel_steps(slot);UINT mode;int size;view_slider_choice(pos,&mode,&size);
     view_pos=pos;view_popup_applying=1;
     BOOL ok=(mode==view_applied_mode&&(size<0||size==view_applied_size));
     if(!ok)ok=set_pane_view(slot,mode,size,0);
