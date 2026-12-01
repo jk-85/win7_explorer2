@@ -127,11 +127,12 @@ static void load_star(void){
         if(small)DestroyIcon(small);
     }
 }
+#include "favorite_text.inc"
 static HANDLE insert_node(HANDLE parent,HANDLE after,PIDL pidl,PIDL relative,LPCWSTR label,int kind,BOOL expandable){
     NavNode *n=CoTaskMemAlloc(sizeof(*n));if(!n){if(pidl)CoTaskMemFree(pidl);if(relative)CoTaskMemFree(relative);return NULL;}
     n->pidl=pidl;n->relative=relative;n->kind=kind;n->loaded=kind!=NODE_SHELL&&kind!=NODE_ARCHIVE&&kind!=NODE_ARCHIVE_FOLDER;n->archive_path=NULL;n->archive_root=NULL;n->archive_entries=NULL;n->load_failed=0;n->computer_root=n->portable_branch=0;n->load_job=n->icon_job=n->target_job=NULL;n->favorite_target=NULL;n->favorite_rank=0;n->source=(FavoriteSource){0};n->source.priority=-1;lstrcpynW(n->label,label,260);
     FAV_TVINSERTSTRUCTW ins={0};ins.hParent=parent;ins.hInsertAfter=after;
-    ins.item.mask=TVIF_TEXT|TVIF_PARAM|TVIF_CHILDREN;ins.item.pszText=n->label;ins.item.lParam=(LPARAM)n;ins.item.cChildren=expandable?1:0;
+    ins.item.mask=TVIF_TEXT|TVIF_PARAM|TVIF_CHILDREN;ins.item.pszText=(LPWSTR)tree_display_label(n->kind,n->source.priority,n->label);ins.item.lParam=(LPARAM)n;ins.item.cChildren=expandable?1:0;
     int icon=kind==NODE_FAVORITES&&favorites_star>=0?favorites_star:tree_generic_icon;
     if(icon>=0){ins.item.mask|=TVIF_IMAGE|TVIF_SELECTEDIMAGE;ins.item.iImage=ins.item.iSelectedImage=icon;}
     HANDLE handle=(HANDLE)SendMessageW(tree_host,TVM_INSERTITEMW,0,(LPARAM)&ins);
@@ -189,7 +190,7 @@ static void fill_favorites(BOOL expanded,FavoriteEntry *root){
     PIDL p=root?root->pidl:NULL;if(root)root->pidl=NULL;
     favorites_root=insert_node(TVI_ROOT,TVI_FIRST,p,NULL,L"Favoriten",NODE_FAVORITES,1);free_favorite_entry(root);
     FavoriteEntry *entry=favorite_entries;favorite_entries=NULL;
-    while(entry){FavoriteEntry *next=entry->next;if(favorites_root){p=entry->pidl;entry->pidl=NULL;HANDLE h=insert_node(favorites_root,TVI_LAST,p,NULL,entry->label,NODE_FAVORITE_LINK,0);NavNode *n=tree_node(h);if(n)n->source=entry->source;}free_favorite_entry(entry);entry=next;}
+    while(entry){FavoriteEntry *next=entry->next;if(favorites_root){p=entry->pidl;entry->pidl=NULL;HANDLE h=insert_node(favorites_root,TVI_LAST,p,NULL,entry->label,NODE_FAVORITE_LINK,0);NavNode *n=tree_node(h);if(n){n->source=entry->source;localize_favorite_node(h);}}free_favorite_entry(entry);entry=next;}
     if(favorites_root&&!tree_next(favorites_root,TVGN_CHILD)){FAV_TVITEMW item={0};item.hItem=favorites_root;item.mask=TVIF_CHILDREN;item.cChildren=0;SendMessageW(tree_host,TVM_SETITEMW,0,(LPARAM)&item);}
     if(expanded&&favorites_root)SendMessageW(tree_host,TVM_EXPAND,TVE_EXPAND,(LPARAM)favorites_root);
 }

@@ -60,30 +60,37 @@ static HRESULT WINAPI archive_provider_service(ArchiveProvider *p,const GUID *si
 static HRESULT WINAPI archive_dialog_query(ArchiveDialog *d,const GUID *i,void **o){return archive_query(archive_from_dialog(d),i,o);}
 static ULONG WINAPI archive_dialog_addref(ArchiveDialog *d){return archive_addref(archive_from_dialog(d));}
 static ULONG WINAPI archive_dialog_release(ArchiveDialog *d){return archive_release(archive_from_dialog(d));}
-/* Return S_FALSE for every ordinary action, including folders named .7z,
-   multiple selections, ZIP, and native archive namespace extensions. */
-static HRESULT WINAPI archive_default_command(ArchiveDialog *d,ShellView *view){
+/* Consume the default action for a single folder or 7z file. The native
+   Shell may otherwise honor the system-wide open-in-new-window preference.
+   Explicit new-window verbs and ordinary file launches remain native. */
+static HRESULT archive_default_command_impl(ArchiveDialog *d,ShellView *view,BOOL folders){
     ArchiveSite *s=archive_from_dialog(d);int slot=s->slot;
     if(closing||!visible(slot)||tabs[slot].archive_site!=s||!view||tabs[slot].busy)return ARCHIVE_S_FALSE;
     FolderView *fv=NULL;DropItemArray *array=NULL;ShellItem *item=NULL;LPWSTR name=NULL,path=NULL;
-    HRESULT result=ARCHIVE_S_FALSE;DWORD count=0,attrs=0;
+    HRESULT result=ARCHIVE_S_FALSE;DWORD count=0,attrs=0;PIDL folder=NULL;
     if(FAILED(view->v->QueryInterface(view,&IID_IFolderView,(void**)&fv))||!fv)goto done;
     if(FAILED(fv->v->Items(fv,SVGIO_SELECTION,&IID_DropItemArray,(void**)&array))||!array)goto done;
     if(FAILED(array->v->GetCount(array,&count))||count!=1)goto done;
     if(FAILED(array->v->GetItemAt(array,0,&item))||!item)goto done;
-    /* Parent-relative parsing name is normally cached. Check extension first
-       so non-archives do not need filesystem-path or folder attribute calls. */
-    if(FAILED(item->v->GetDisplayName(item,0x80018001u,&name))||!archive_7z_name(name))goto done; /* SIGDN_PARENTRELATIVEPARSING */
-    if(FAILED(item->v->GetAttributes(item,SFGAO_FOLDER,&attrs)))goto done;
-    /* A provider can advertise a regular archive as a folder. The worker
-       distinguishes an actual directory from an archive before opening it. */
-    (void)attrs;
-    if(FAILED(item->v->GetDisplayName(item,SIGDN_FILESYSPATH_NAV,&path))||!path)goto done;
-    if(queue_archive(slot,path)){path=NULL;result=S_OK;}
+    item->v->GetDisplayName(item,0x80018001u,&name); /* SIGDN_PARENTRELATIVEPARSING */
+    if(FAILED(item->v->GetAttributes(item,SFGAO_FOLDER|SFGAO_LINK,&attrs)))goto done;
+    if(archive_7z_name(name)){
+        /* The worker distinguishes a real directory from an archive. */
+        if(!FAILED(item->v->GetDisplayName(item,SIGDN_FILESYSPATH_NAV,&path))&&path&&queue_archive(slot,path)){path=NULL;result=S_OK;goto done;}
+    }
+    if(folders&&(attrs&SFGAO_FOLDER)){
+        /* The selected item's absolute PIDL also works for search results,
+           Desktop, Computer and virtual folders. Queue a normal same-pane
+           navigation; never change Explorer.exe's global settings. */
+        result=S_OK; /* Do not fall back to opening an external folder on error. */
+        if(FAILED(SHGetIDListFromObject(item,&folder))||!folder||!queue_nav(slot,NULL,folder,(attrs&SFGAO_LINK)!=0,0,NULL,0,0))
+            set_status(slot,L"Ordner konnte nicht geöffnet werden.");
+    }
  done:
-    if(path)CoTaskMemFree(path);if(name)CoTaskMemFree(name);if(item)item->v->Release(item);
+    if(folder)CoTaskMemFree(folder);if(path)CoTaskMemFree(path);if(name)CoTaskMemFree(name);if(item)item->v->Release(item);
     if(array)array->v->Release(array);if(fv)fv->v->Release(fv);return result;
 }
+static HRESULT WINAPI archive_default_command(ArchiveDialog *d,ShellView *view){return archive_default_command_impl(d,view,1);}
 static HRESULT WINAPI archive_state(ArchiveDialog *d,ShellView *v,ULONG u){(void)d;(void)v;(void)u;return S_OK;}
 static HRESULT WINAPI archive_include(ArchiveDialog *d,ShellView *v,PIDL p){(void)d;(void)v;(void)p;return S_OK;}
 static HRESULT WINAPI archive_notify(ArchiveDialog *d,ShellView *v,DWORD f){(void)d;(void)v;(void)f;return S_OK;}

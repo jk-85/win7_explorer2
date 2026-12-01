@@ -2,12 +2,13 @@
 #define EXPLORER2_ARCHIVE_SORT_POLICY_H
 /* Match Explorer's rounded-up KB (1024 bytes), without overflowing uint64. */
 static unsigned long long arc_display_kb(unsigned long long bytes){return bytes/1024u+(bytes%1024u!=0);}
-static void arc_type_text(const ArcEntry *e,WCHAR *out){
-    if(e->directory){LPCWSTR s=L"Dateiordner";while((*out++=*s++)) {}return;}
+static void arc_type_text_lang(const ArcEntry *e,WCHAR *out,int english){
+    if(e->directory){LPCWSTR s=english?L"File folder":L"Dateiordner";while((*out++=*s++)) {}return;}
     LPCWSTR name=arc_basename(e->path),dot=NULL;for(LPCWSTR p=name;*p;p++)if(*p==L'.')dot=p;
-    if(dot&&dot!=name&&dot[1]){for(LPCWSTR p=dot+1;*p;p++)*out++=arc_upper(*p);*out++=L'-';}
-    LPCWSTR s=L"Datei";while((*out++=*s++)) {}
+    if(dot&&dot!=name&&dot[1]){for(LPCWSTR p=dot+1;*p;p++)*out++=arc_upper(*p);*out++=english?L' ':L'-';}
+    LPCWSTR s=english?L"File":L"Datei";while((*out++=*s++)) {}
 }
+static inline void arc_type_text(const ArcEntry *e,WCHAR *out){arc_type_text_lang(e,out,0);}
 /* Folder-first in both directions. Use bytes, not the rounded display text,
    and a deterministic name tie-break for type and size. */
 static int arc_compare_rows(const ArcEntry *a,const ArcEntry *b,int column,BOOL descending){

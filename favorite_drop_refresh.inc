@@ -37,14 +37,14 @@ static void merge_added_favorites(FavoriteEntry *root){
                 if(n->pidl)CoTaskMemFree(n->pidl);
                 n->pidl=entry->pidl;entry->pidl=NULL;n->source=entry->source;
                 lstrcpynW(n->label,entry->label,260);
-                FAV_TVITEMW item={0};item.hItem=match;item.mask=TVIF_TEXT;item.pszText=n->label;
+                FAV_TVITEMW item={0};item.hItem=match;item.mask=TVIF_TEXT;item.pszText=(LPWSTR)tree_display_label(n->kind,n->source.priority,n->label);
                 SendMessageW(tree_host,TVM_SETITEMW,0,(LPARAM)&item);
                 queue_tree_icon(match,n,1);queue_favorite_target(match,n);
             }
         }else{
             PIDL p=entry->pidl;entry->pidl=NULL;
             HANDLE h=insert_node(favorites_root,after,p,NULL,entry->label,NODE_FAVORITE_LINK,0);
-            NavNode *n=tree_node(h);if(n){n->source=entry->source;inserted=1;}
+            NavNode *n=tree_node(h);if(n){n->source=entry->source;localize_favorite_node(h);inserted=1;}
         }
         free_favorite_entry(entry);entry=next;
     }

@@ -21,14 +21,22 @@ typedef struct {SearchUnknownVtbl base;HRESULT (WINAPI *SetDisplayName)(SearchCO
 _Static_assert(__builtin_offsetof(SearchSolutionVtbl,Resolve)==6*8&&__builtin_offsetof(SearchSolutionVtbl,GetQuery)==7*8&&__builtin_offsetof(SearchFactoryVtbl,SetScope)==11*8&&__builtin_offsetof(SearchFactoryVtbl,GetIDList)==14*8,"Search COM ABI");
 static void search_com_release(SearchCOM *p){if(p)p->v->Release(p);}
 #include "search_date_engine.inc"
-static HRESULT make_search_folder(LPCWSTR query,PIDL scope,PIDL *target){
-    SearchCOM *manager=NULL,*parser=NULL,*solution=NULL,*condition=NULL,*resolved=NULL,*date_condition=NULL,*factory=NULL,*array=NULL;
+#include "search_size_engine.inc"
+static HRESULT make_search_folder(LPCWSTR query,PIDL scope,PIDL *target,BOOL win10,BOOL english){
+    SearchCOM *manager=NULL,*parser=NULL,*solution=NULL,*condition=NULL,*resolved=NULL,*date_condition=NULL,*size_condition=NULL,*factory=NULL,*array=NULL;
     HRESULT hr=E_FAIL;*target=NULL;if(!query||!*query||!scope)return E_FAIL;
     /* Keep the human-readable query separate from its canonical representation.
        German absolute date filters in simple AND queries are native conditions. */
-    LPWSTR text=CoTaskMemAlloc((SEARCH_CAP+SEARCH_NATIVE_CAP)*sizeof(WCHAR));if(!text)return E_FAIL;
+    LPWSTR text=CoTaskMemAlloc((SEARCH_CAP+SEARCH_NATIVE_CAP+(win10?SEARCH_CAP:0))*sizeof(WCHAR));if(!text)return E_FAIL;
     LPWSTR canonical=text+SEARCH_CAP;SearchDateBounds bounds={0};int dated=sf_date_plan(query,text,SEARCH_CAP,&bounds);
-    if(dated<0||!sf_normalize(dated?text:query,canonical,SEARCH_NATIVE_CAP,1))goto done;
+    if(dated<0)goto done;
+    LPCWSTR remainder=dated?text:query;SearchSizePlan size_plan={0};int sized=0;
+    if(win10){
+        LPWSTR size_text=canonical+SEARCH_NATIVE_CAP;
+        sized=sf_size_plan(remainder,size_text,SEARCH_CAP,&size_plan);
+        if(sized<0)goto done;if(sized)remainder=size_text;
+    }
+    if(!sf_normalize(remainder,canonical,SEARCH_NATIVE_CAP,1))goto done;
     if(*canonical){
         hr=CoCreateInstance(&CLSID_SearchParserManager,NULL,1,&IID_SearchParserManager,(void**)&manager);
         if(FAILED(hr)||!manager)goto done;
@@ -44,17 +52,18 @@ static HRESULT make_search_folder(LPCWSTR query,PIDL scope,PIDL *target){
         hr=s->Resolve(solution,condition,0x40u,&now,&resolved);if(FAILED(hr)||!resolved)goto done;
     }
     if(dated){hr=search_date_condition(&bounds,resolved,&date_condition);if(FAILED(hr)||!date_condition)goto done;}
-    if(!dated&&!resolved)goto done;
+    if(sized){hr=search_size_condition(&size_plan,dated?date_condition:resolved,&size_condition);if(FAILED(hr)||!size_condition)goto done;}
+    if(!dated&&!sized&&!resolved)goto done;
     hr=SHCreateShellItemArrayFromIDLists(1,&scope,(void**)&array);if(FAILED(hr)||!array)goto done;
     hr=CoCreateInstance(&CLSID_SearchFolderFactory,NULL,1,&IID_SearchFolderFactory,(void**)&factory);if(FAILED(hr)||!factory)goto done;
     const SearchFactoryVtbl *f=(const SearchFactoryVtbl*)factory->v;
     /* A Shell travel-log revisit must not turn a query into a tab heading. */
-    hr=f->SetDisplayName(factory,L"Suchergebnisse");if(FAILED(hr))goto done;
+    hr=f->SetDisplayName(factory,english?L"Search results":L"Suchergebnisse");if(FAILED(hr))goto done;
     hr=f->SetScope(factory,array);if(FAILED(hr))goto done;
-    hr=f->SetCondition(factory,dated?date_condition:resolved);if(FAILED(hr))goto done;
+    hr=f->SetCondition(factory,sized?size_condition:dated?date_condition:resolved);if(FAILED(hr))goto done;
     hr=f->GetIDList(factory,target);
  done:
-    search_com_release(factory);search_com_release(array);search_com_release(date_condition);search_com_release(resolved);search_com_release(condition);search_com_release(solution);search_com_release(parser);search_com_release(manager);CoTaskMemFree(text);
+    search_com_release(factory);search_com_release(array);search_com_release(size_condition);search_com_release(date_condition);search_com_release(resolved);search_com_release(condition);search_com_release(solution);search_com_release(parser);search_com_release(manager);CoTaskMemFree(text);
     if(FAILED(hr)&&*target){CoTaskMemFree(*target);*target=NULL;}
     return *target&&!FAILED(hr)?S_OK:FAILED(hr)?hr:E_FAIL;
 }

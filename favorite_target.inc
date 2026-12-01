@@ -17,7 +17,7 @@ static BOOL favorite_share_root_available(LPCWSTR path){
 static void favorite_target_work(AsyncJob *base){
     FavoriteTargetRequest *r=(FavoriteTargetRequest*)base;
     PIDL p=ILClone(r->source);if(!p)return;
-    if(FAILED(resolve_tree_link(&p))){CoTaskMemFree(p);return;}
+    if(!(win10_compat&&!*(const unsigned short*)p)&&FAILED(resolve_tree_link(&p))){CoTaskMemFree(p);return;}
     LPWSTR path=NULL;BOOL ok=0;
     if(!FAILED(SHGetNameFromIDList(p,SIGDN_FILESYSPATH,&path))&&path&&*path){
         DWORD attrs=GetFileAttributesW(path);

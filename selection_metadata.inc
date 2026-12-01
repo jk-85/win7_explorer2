@@ -32,7 +32,7 @@ static BOOL metadata_uint(MetaStore *store,LPCWSTR name,unsigned long long *out)
     if(ok){switch(v.vt){case 21:*out=v.value.u64;break;case 19:*out=v.value.u32;break;case 18:*out=v.value.u16;break;case 17:*out=v.value.u8;break;default:ok=0;break;}}
     PropVariantClear(&v);return ok;
 }
-typedef struct {AsyncJob job;int slot;PIDL item;WCHAR text[META_TEXT_CAP];} MetaRequest;
+typedef struct {AsyncJob job;int slot;PIDL item;BOOL english;WCHAR text[META_TEXT_CAP];} MetaRequest;
 typedef struct {int slot;PIDL item;MetaRequest *pending;WCHAR text[META_TEXT_CAP];} MetaSelection;
 static MetaSelection meta_selection[2]={{.slot=-1},{.slot=-1}};
 static void metadata_work(AsyncJob *base){
@@ -47,10 +47,10 @@ static void metadata_work(AsyncJob *base){
     metadata_uint(store,L"System.Media.Duration",&duration);
     if(vw||vh){metadata_uint(store,L"System.Video.TotalBitrate",&bits);if(!bits)metadata_uint(store,L"System.Video.EncodingBitrate",&bits);}
     else metadata_uint(store,L"System.Audio.EncodingBitrate",&bits);
-    meta_dimensions(r->text,META_TEXT_CAP,vw||vh?vw:iw,vw||vh?vh:ih);
+    meta_dimensions_lang(r->text,META_TEXT_CAP,vw||vh?vw:iw,vw||vh?vh:ih,r->english);
     meta_bitrate(r->text,META_TEXT_CAP,bits);
-    if(duration)meta_duration(r->text,META_TEXT_CAP,duration);
-    if(metadata_uint(store,L"System.Size",&size))meta_size(r->text,META_TEXT_CAP,size);
+    if(duration)meta_duration_lang(r->text,META_TEXT_CAP,duration,r->english);
+    if(metadata_uint(store,L"System.Size",&size))meta_size_lang(r->text,META_TEXT_CAP,size,r->english);
     MetaVariant type;if(metadata_get(store,L"System.ItemTypeText",&type)&&type.vt==31&&type.value.text&&*type.value.text){meta_sep(r->text,META_TEXT_CAP);meta_append(r->text,META_TEXT_CAP,type.value.text);}
     PropVariantClear(&type);store->v->Release(store);base->result=S_OK;
 }
@@ -97,7 +97,7 @@ static BOOL metadata_observe(int slot,PIDL item){
     metadata_clear(s);s->slot=slot;s->item=item;
     if(!item)return 1;
     MetaRequest *r=CoTaskMemAlloc(sizeof(*r));if(!r)return 1;
-    *r=(MetaRequest){0};r->slot=slot;r->item=ILClone(item);if(!r->item){CoTaskMemFree(r);return 1;}
+    *r=(MetaRequest){0};r->slot=slot;r->english=ui_english;r->item=ILClone(item);if(!r->item){CoTaskMemFree(r);return 1;}
     r->job.lane=ASYNC_METADATA;r->job.work=metadata_work;r->job.finish=metadata_finish;r->job.dispose=metadata_dispose;
     s->pending=r;async_submit(&r->job);return 1;
 }

@@ -60,13 +60,13 @@ static LPARAM WINAPI arc_name_proc(HWND h,UINT m,WPARAM w,LPARAM l){
     (void)l;
     if(m==0x110u){HWND edit=GetDlgItem(h,101);if(!edit){EndDialog(h,2);return 1;}SendMessageW(edit,EM_SETLIMITTEXT,255,0);SetWindowTextW(edit,arc_dialog_name);SetFocus(edit);SendMessageW(edit,EM_SETSEL,0,-1);return 0;}
     if(m==WM_CLOSE){EndDialog(h,2);return 1;}
-    if(m==WM_COMMAND){UINT id=(UINT)w&0xffffu;if(id==2){EndDialog(h,2);return 1;}if(id==1){WCHAR name[256]={0};GetWindowTextW(GetDlgItem(h,101),name,256);if(!arc_component_valid(name,lstrlenW(name))){MessageBoxW(h,L"Ungültiger Datei- oder Ordnername.",app_title,MB_OK|MB_ICONWARNING);return 1;}lstrcpynW(arc_dialog_name,name,256);EndDialog(h,1);return 1;}}
+    if(m==WM_COMMAND){UINT id=(UINT)w&0xffffu;if(id==2){EndDialog(h,2);return 1;}if(id==1){WCHAR name[256]={0};GetWindowTextW(GetDlgItem(h,101),name,256);if(!arc_component_valid(name,lstrlenW(name))){MessageBoxW(h,ui_text(L"Ungültiger Datei- oder Ordnername."),app_title,MB_OK|MB_ICONWARNING);return 1;}lstrcpynW(arc_dialog_name,name,256);EndDialog(h,1);return 1;}}
     return 0;
 }
 static BOOL archive_prompt_name(LPCWSTR title,LPWSTR name){
     arc_dialog_words=0;arc_dlg_dword(0x80c800c0u|0x0800u);arc_dlg_dword(0);arc_dlg_word(4);arc_dlg_word(0);arc_dlg_word(0);arc_dlg_word(245);arc_dlg_word(70);
     arc_dlg_word(0);arc_dlg_word(0);arc_dlg_string(title);arc_dlg_word(9);arc_dlg_string(L"Segoe UI");
     arc_dlg_item(0,7,7,231,11,100,L"Static",L"Name:");arc_dlg_item(WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL,7,21,231,14,101,L"Edit",L"");
-    arc_dlg_item(WS_TABSTOP|1u,132,47,51,14,1,L"Button",L"OK");arc_dlg_item(WS_TABSTOP,187,47,51,14,2,L"Button",L"Abbrechen");
+    arc_dlg_item(WS_TABSTOP|1u,132,47,51,14,1,L"Button",L"OK");arc_dlg_item(WS_TABSTOP,187,47,51,14,2,L"Button",ui_text(L"Abbrechen"));
     BOOL saved=menu_command_running;menu_command_running=1;arc_dialog_name=name;LPARAM result=DialogBoxIndirectParamW(instance,arc_dialog_template,mainwin,arc_name_proc,0);arc_dialog_name=NULL;menu_command_running=saved;return result==1;
 }

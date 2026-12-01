@@ -33,22 +33,6 @@
 #define DD_MAX_COLUMNS 8192u
 #define DD_FALLBACK_TEMPLATE 1096
 
-typedef struct {GUID fmtid;DWORD pid;} PropertyKey;
-typedef struct {DWORD cbSize,dwMask,dwState;UINT uWidth,uDefaultWidth,uIdealWidth;WCHAR wszName[80];} ColumnInfo;
-typedef struct ColumnManager ColumnManager;
-typedef struct {
-    HRESULT (WINAPI *QueryInterface)(ColumnManager*,const GUID*,void**);
-    ULONG (WINAPI *AddRef)(ColumnManager*);
-    ULONG (WINAPI *Release)(ColumnManager*);
-    HRESULT (WINAPI *SetColumnInfo)(ColumnManager*,const PropertyKey*,const ColumnInfo*);
-    HRESULT (WINAPI *GetColumnInfo)(ColumnManager*,const PropertyKey*,ColumnInfo*);
-    HRESULT (WINAPI *GetColumnCount)(ColumnManager*,UINT,UINT*);
-    HRESULT (WINAPI *GetColumns)(ColumnManager*,UINT,PropertyKey*,UINT);
-    HRESULT (WINAPI *SetColumns)(ColumnManager*,const PropertyKey*,UINT);
-} ColumnManagerVtbl;
-struct ColumnManager {const ColumnManagerVtbl *v;};
-static const GUID IID_IColumnManager={0xd8ec27bb,0x3f3b,0x4042,{0xb1,0x0a,0x4a,0xcf,0xd9,0x24,0xd4,0x53}};
-_Static_assert(sizeof(PropertyKey)==20&&sizeof(ColumnInfo)==184,"IColumnManager ABI");
 static ColumnManager *column_manager(void){
     ColumnManager *cm=NULL;ShellView *v=current_view();
     if(v){v->v->QueryInterface(v,&IID_IColumnManager,(void**)&cm);v->v->Release(v);}
@@ -201,9 +185,9 @@ static LPARAM WINAPI dd_proc(HWND h,UINT m,WPARAM w,LPARAM l){
         if(control==d->width&&code==EN_CHANGE&&!d->updating){d->width_dirty=1;return 1;}
         if(id==DD_IDCANCEL){EndDialog(h,DD_IDCANCEL);return 1;}
         if(id==DD_IDOK){
-            if(d->width_dirty){BOOL ok=0;UINT n=GetDlgItemInt(h,GetDlgCtrlID(d->width),&ok,0);if(!ok||!n||n>65535){MessageBoxW(h,L"Geben Sie eine Spaltenbreite zwischen 1 und 65535 Pixel ein.",L"Details auswählen",MB_ICONWARNING);SetFocus(d->width);return 1;}}
+            if(d->width_dirty){BOOL ok=0;UINT n=GetDlgItemInt(h,GetDlgCtrlID(d->width),&ok,0);if(!ok||!n||n>65535){MessageBoxW(h,ui_text(L"Geben Sie eine Spaltenbreite zwischen 1 und 65535 Pixel ein."),ui_text(L"Details auswählen"),MB_ICONWARNING);SetFocus(d->width);return 1;}}
             dd_read_width(h,d);UINT n=0;for(UINT i=0;i<d->count;i++)if(d->rows[i].checked)n++;
-            if(!n){MessageBoxW(h,L"Wählen Sie mindestens ein Detail aus.",L"Details auswählen",MB_ICONWARNING);return 1;}EndDialog(h,DD_IDOK);return 1;
+            if(!n){MessageBoxW(h,ui_text(L"Wählen Sie mindestens ein Detail aus."),ui_text(L"Details auswählen"),MB_ICONWARNING);return 1;}EndDialog(h,DD_IDOK);return 1;
         }
         int i=d->selection;if(i<0||(UINT)i>=d->count)return 0;
         if(control==d->up||control==d->down){int j=i+(control==d->up?-1:1);if(j<0||(UINT)j>=d->count)return 1;dd_read_width(h,d);ColumnRow tmp=d->rows[i];d->rows[i]=d->rows[j];d->rows[j]=tmp;if(!dd_fill(h,d,j))EndDialog(h,DD_IDCANCEL);return 1;}
@@ -223,32 +207,33 @@ static void dd_item(DWORD style,DWORD ex,int x,int y,int cx,int cy,int id,LPCWST
 }
 static const void *dd_make_template(void){
     dd_words=0;dd_dword(0x80c800c0u|0x0800u);dd_dword(0);dd_word(11);dd_word(0);dd_word(0);dd_word(247);dd_word(229);
-    dd_word(0);dd_word(0);dd_string(L"Details auswählen");dd_word(9);dd_string(L"Segoe UI");
-    dd_item(0,0,7,7,233,22,101,L"Static",L"Wählen Sie die Details aus, die für die Elemente in diesem Ordner angezeigt werden sollen.");
-    dd_item(0,0,7,30,164,10,103,L"Static",L"&Details:");
+    dd_word(0);dd_word(0);dd_string(ui_text(L"Details auswählen"));dd_word(9);dd_string(L"Segoe UI");
+    dd_item(0,0,7,7,233,22,101,L"Static",ui_text(L"Wählen Sie die Details aus, die für die Elemente in diesem Ordner angezeigt werden sollen."));
+    dd_item(0,0,7,30,164,10,103,L"Static",ui_text(L"&Details:"));
     dd_item(WS_BORDER|WS_TABSTOP|1|4|8|0x4000,0,7,40,164,151,102,L"SysListView32",L"");
-    dd_item(WS_TABSTOP,0,178,40,62,14,104,L"Button",L"Nach &oben");
-    dd_item(WS_TABSTOP,0,178,57,62,14,105,L"Button",L"Nach &unten");
-    dd_item(WS_TABSTOP,0,178,80,62,14,106,L"Button",L"&Anzeigen");
-    dd_item(WS_TABSTOP,0,178,97,62,14,107,L"Button",L"&Ausblenden");
-    dd_item(0,0,7,196,192,12,109,L"Static",L"Breite der ausgewählten Spalte (in Pixel):");
+    dd_item(WS_TABSTOP,0,178,40,62,14,104,L"Button",ui_text(L"Nach &oben"));
+    dd_item(WS_TABSTOP,0,178,57,62,14,105,L"Button",ui_text(L"Nach &unten"));
+    dd_item(WS_TABSTOP,0,178,80,62,14,106,L"Button",ui_text(L"&Anzeigen"));
+    dd_item(WS_TABSTOP,0,178,97,62,14,107,L"Button",ui_text(L"&Ausblenden"));
+    dd_item(0,0,7,196,192,12,109,L"Static",ui_text(L"Breite der ausgewählten Spalte (in Pixel):"));
     dd_item(WS_TABSTOP|WS_BORDER|0x2000|ES_AUTOHSCROLL,0,202,195,38,13,108,L"Edit",L"");
     dd_item(WS_TABSTOP|1,0,132,212,51,14,DD_IDOK,L"Button",L"OK");
-    dd_item(WS_TABSTOP,0,189,212,51,14,DD_IDCANCEL,L"Button",L"Abbrechen");
+    dd_item(WS_TABSTOP,0,189,212,51,14,DD_IDCANCEL,L"Button",ui_text(L"Abbrechen"));
     return dd_template;
 }
 #include "column_apply.inc"
 static void choose_details(void){
-    if(!valid(active))return;DetailsDialog d={0};d.selection=-1;
-    if(!load_details(&d)){free_details(&d);set_status(active,L"Für diesen Ordner sind keine auswählbaren Details verfügbar.");return;}
+    if(!valid(active))return;TypeEdit edit=begin_type_edit(&tabs[active]);DetailsDialog d={0};d.selection=-1;
+    if(!load_details(&d)){end_type_edit(edit,0);free_details(&d);set_status(active,L"Für diesen Ordner sind keine auswählbaren Details verfügbar.");return;}
     menu_command_running=1;details_dialog=&d;
     HINSTANCE shell=GetModuleHandleW(L"shell32.dll");LPARAM result=-2;
     if(shell)result=DialogBoxParamW(shell,(LPCWSTR)(UINT_PTR)DD_FALLBACK_TEMPLATE,mainwin,dd_proc,0);
     if(result==-1||result==-2){d.selection=-1;d.width_dirty=0;d.updating=0;result=DialogBoxIndirectParamW(instance,dd_make_template(),mainwin,dd_proc,0);}
     details_dialog=NULL;
-    if(result==DD_IDOK){HRESULT hr=apply_columns(&d,d.rows,0);if(FAILED(hr)){apply_columns(&d,d.original,1);report_hr(L"Die Spalten konnten nicht vollständig geändert werden.",hr);}else set_status(active,ready);}
+    BOOL accepted=0;
+    if(result==DD_IDOK){HRESULT hr=apply_columns(&d,d.rows,0);if(FAILED(hr)){apply_columns(&d,d.original,1);report_hr(L"Die Spalten konnten nicht vollständig geändert werden.",hr);}else {accepted=1;set_status(active,ready);}}
     else if(result<0)report_hr(L"Details auswählen konnte nicht geöffnet werden.",E_FAIL);
-    free_details(&d);menu_command_running=0;request_tree_sync();
+    end_type_edit(edit,accepted);free_details(&d);menu_command_running=0;request_tree_sync();
 }
 /* Folder properties are owned by the Shell, including folder template,
    inheritance, picture/icon picker and Apply/Cancel semantics. */

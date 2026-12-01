@@ -36,8 +36,8 @@ static LPCWSTR friendly_address(LPCWSTR path,LPCWSTR shell_label){
 }
 static LPCWSTR resolve_address_alias(LPCWSTR text){
     if(!lstrcmpiW(text,computer_name))return computer_path;
-    if(!lstrcmpiW(text,favorites_name))return favorites_path;
-    if(!lstrcmpiW(text,recent_places_name))return recent_places_path;
+    if(!lstrcmpiW(text,favorites_name)||!lstrcmpiW(text,L"Favorites"))return favorites_path;
+    if(!lstrcmpiW(text,recent_places_name)||!lstrcmpiW(text,L"Recent Places"))return recent_places_path;
     return text;
 }
 #endif

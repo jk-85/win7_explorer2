@@ -6,7 +6,7 @@ DLL BOOL WINAPI GetVolumeInformationW(LPCWSTR,LPWSTR,DWORD,DWORD*,DWORD*,DWORD*,
 struct NavRequest {
     AsyncJob job;
     int slot;
-    UINT flags;int search_kind;
+    UINT flags;int search_kind;BOOL english;
     BOOL resolve_link,from_address,initial,open_archive,open_archive_folder;
     PIDL input,target,parent;
     PIDL alternates[KNOWN_ALTERNATES];
@@ -31,6 +31,7 @@ static BOOL unc_share_root(LPCWSTR p){
     i++;while(p[i]&&p[i]!=L'\\')i++;return !p[i]||!p[i+1];
 }
 static HRESULT check_folder_readiness(PIDL p){
+    if(win10_compat&&!*(const unsigned short*)p)return S_OK; /* virtual Desktop */
     LPWSTR path=NULL;HRESULT hr=SHGetNameFromIDList(p,SIGDN_FILESYSPATH_NAV,&path);
     if(FAILED(hr)||!path){if(path)CoTaskMemFree(path);return S_OK;} /* namespace, not filesystem */
     DWORD attributes=GetFileAttributesW(path);
@@ -58,9 +59,21 @@ static HRESULT check_folder_readiness(PIDL p){
 #include "search_folder.inc"
 static void nav_work(AsyncJob *base){
     NavRequest *r=(NavRequest*)base;HRESULT hr;
-    if(r->search_kind==1)hr=make_search_folder(r->path,r->input,&r->target);
+    if(r->search_kind==1)hr=make_search_folder(r->path,r->input,&r->target,win10_compat,r->english);
     else if(r->input){
         r->target=ILClone(r->input);hr=r->target?S_OK:E_FAIL;
+        /* The two Win10 This PC namespace entries can be activated from the
+           native pane as well as the sidebar. Resolve exact aliases only;
+           retain the native travel-log destination for Back/Forward. */
+        if(win10_compat&&!r->flags&&!r->search_kind&&!FAILED(hr)&&*(const unsigned short*)r->target){
+            LPWSTR name=NULL;SHGetNameFromIDList(r->target,SIGDN_DESKTOPABSOLUTEPARSING,&name);
+            int kind=known_folder_name(name);if(!kind)kind=win10_known_folder_alias(name);
+            if(name)CoTaskMemFree(name);
+            if(kind){PIDL folder=NULL;r->known_hint=kind;
+                if(!FAILED(win10_known_folder_target(kind,&folder))&&folder){CoTaskMemFree(r->target);r->target=folder;folder=NULL;}
+                if(folder)CoTaskMemFree(folder);
+            }
+        }
         /* The desktop namespace has a valid empty PIDL; it is not a .lnk. */
         if(!FAILED(hr)&&r->resolve_link&&*(const unsigned short*)r->target)hr=resolve_tree_link(&r->target);
         /* A legacy .lnk may report SFGAO_FOLDER even after target binding
@@ -71,13 +84,13 @@ static void nav_work(AsyncJob *base){
     /* Old Desktop/Downloads shortcuts can be unresolved on Windows 10.
        Fallback only for these two named destinations, not other Favorites. */
     if((FAILED(hr)||!r->target)&&r->known_hint){
-        PIDL known=NULL;HRESULT k=known_folder_target(r->known_hint,&known);
+        PIDL known=NULL;HRESULT k=win10_compat?win10_known_folder_target(r->known_hint,&known):known_folder_target(r->known_hint,&known);
         if(!FAILED(k)&&known&&!FAILED(check_folder_readiness(known))){
             if(r->target)CoTaskMemFree(r->target);r->target=known;known=NULL;hr=S_OK;
         }
         if(known)CoTaskMemFree(known);
     }
-    if(!FAILED(hr)&&r->target&&r->search_kind!=1)prepare_known_alternates(r);
+    if(!FAILED(hr)&&r->target&&r->search_kind!=1)prepare_known_alternates(r,win10_compat);
     if(!FAILED(hr)&&r->target&&r->search_kind==1){
         /* The query belongs only to the search edit; keep the scope's label. */
         r->can_up=1;
@@ -93,7 +106,18 @@ static void nav_work(AsyncJob *base){
     }
     base->result=hr;
 }
+/* Search PIDLs can compare equal despite different conditions. Always ask
+   ExplorerBrowser to create the requested view, then restore its normal
+   options on completion, failure or cancellation. Supported since Vista. */
+static HRESULT force_search_navigation(Pane *t){
+    DWORD options=0;HRESULT hr=t->browser->v->GetOptions(t->browser,&options);
+    if(FAILED(hr)||(options&EBO_ALWAYSNAVIGATE))return hr;
+    hr=t->browser->v->SetOptions(t->browser,options|EBO_ALWAYSNAVIGATE);
+    if(!FAILED(hr)){t->search_saved_options=options;t->search_forced_options=1;}
+    return hr;
+}
 static void clear_nav_approval(Pane *t){
+    if(t->search_forced_options){t->search_forced_options=0;if(t->browser)t->browser->v->SetOptions(t->browser,t->search_saved_options);}
     if(t->approved_pidl)CoTaskMemFree(t->approved_pidl);t->approved_pidl=NULL;
     for(int i=0;i<KNOWN_ALTERNATES;i++){if(t->approved_alternates[i])CoTaskMemFree(t->approved_alternates[i]);t->approved_alternates[i]=NULL;}
     if(t->approved_parent)CoTaskMemFree(t->approved_parent);t->approved_parent=NULL;
@@ -149,16 +173,21 @@ static void nav_finish(AsyncJob *base){
             forget_favorite_selection();favorite_selected_node=r->favorite;favorite_selected_target=ILClone(r->target);
         }
     }else if(r->resolve_link)forget_favorite_selection();
-    if(t->location&&ILIsEqual(t->location,r->target)&&!r->flags){
+    if(!r->search_kind&&t->location&&ILIsEqual(t->location,r->target)&&!r->flags){
+        if(t->search_reopen){search_reset(slot);t->search_address_locked=0;}
         if(archive_is_active(slot)){if(archive_write_pending(slot)){nav_history_failed(&t->history);return;}cancel_archive(slot);archive_destroy_view(slot);t->search_address_locked=0;update_label(slot);}
         nav_history_failed(&t->history);set_status(slot,ready);refresh_address(slot,0);request_tree_sync();return;
     }
     clear_nav_approval(t);t->approved_pidl=ILClone(r->target);
-    if(!t->approved_pidl){set_status(slot,L"Nicht genügend Speicher.");nav_history_failed(&t->history);return;}
+    if(!t->approved_pidl){if(r->search_kind)search_nav_failed(slot);set_status(slot,L"Nicht genügend Speicher.");nav_history_failed(&t->history);return;}
     for(int i=0;i<KNOWN_ALTERNATES;i++){t->approved_alternates[i]=r->alternates[i];r->alternates[i]=NULL;}
     t->approved_parent=r->parent;r->parent=NULL;t->approved_path=r->parsing;r->parsing=NULL;
     t->approved_label=r->label;r->label=NULL;t->approved_can_up=r->can_up;t->approved_search=r->search_kind;
     t->travel_flags=r->flags;
+    if(r->search_kind&&FAILED(force_search_navigation(t))){
+        clear_nav_approval(t);search_nav_failed(slot);nav_history_failed(&t->history);t->travel_flags=0;
+        set_status(slot,L"Windows-Suche konnte nicht geöffnet werden.");return;
+    }
     remember_ordinary_view(t);t->busy=1;
     if(visible(slot))set_count_part(slot&1,COUNT_LOADING);set_status(slot,L"Ordner wird geöffnet ...");
     HWND focus=GetFocus();BOOL keep=(r->from_address&&focus==t->address)||(r->search_kind&&focus==t->search);DWORD start=0,end=0;
@@ -174,7 +203,7 @@ static BOOL queue_nav_kind(int slot,LPCWSTR path,PIDL pidl,BOOL resolve_link,BOO
     NavRequest *r=CoTaskMemAlloc(sizeof(*r));if(!r)return 0;
     /* Don't zero the two large strings on the stack. */
     r->job=(AsyncJob){0};r->job.lane=ASYNC_NAV;r->job.work=nav_work;r->job.finish=nav_finish;r->job.dispose=nav_dispose;
-    r->slot=slot;r->flags=flags;r->search_kind=search_kind;r->resolve_link=resolve_link;r->from_address=from_address;r->initial=initial;r->open_archive=0;r->open_archive_folder=0;r->favorite=favorite;r->input=NULL;r->target=NULL;r->parent=NULL;r->parsing=r->label=NULL;r->can_up=0;r->path[0]=0;r->original[0]=0;
+    r->slot=slot;r->flags=flags;r->search_kind=search_kind;r->english=ui_english;r->resolve_link=resolve_link;r->from_address=from_address;r->initial=initial;r->open_archive=0;r->open_archive_folder=0;r->favorite=favorite;r->input=NULL;r->target=NULL;r->parent=NULL;r->parsing=r->label=NULL;r->can_up=0;r->path[0]=0;r->original[0]=0;
     for(int i=0;i<KNOWN_ALTERNATES;i++)r->alternates[i]=NULL;
     if(pidl){r->input=ILClone(pidl);if(!r->input){nav_dispose(&r->job);return 0;}}
     r->known_hint=path&&!search_kind?known_folder_name(path):0;r->known_link=0;

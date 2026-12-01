@@ -41,9 +41,9 @@ static void details_status_draw(VIEW_HDC dc,int w,int h){
             if(selection->slot==slot&&details_selected[part-1]>0){
                 meta_sep(line,256);
                 if(details_selected[part-1]==1&&selection->text[0]){meta_append(line,256,selection->text);}
-                else {WCHAR number[32];format_item_count(details_selected[part-1],number);meta_append(line,256,number);meta_append(line,256,L" ausgewählt");}
+                else {WCHAR number[32];format_item_count_lang(details_selected[part-1],number,ui_english);meta_append(line,256,number);meta_append(line,256,ui_text(L" ausgewählt"));}
             }
-            else {Pane *t=valid(slot)?&tabs[slot]:NULL;LPCWSTR label=t?(t->status&&lstrcmpW(t->status,ready)?t->status:t->label):NULL;
+            else {Pane *t=valid(slot)?&tabs[slot]:NULL;LPCWSTR label=t?(t->status&&lstrcmpW(t->status,ready)?ui_text(t->status):(t->label_generated?ui_text(t->label):t->label)):NULL;
                 if(label&&*label){int n=lstrlenW(line);lstrcpynW(line+n,L"  |  ",256-n);n=lstrlenW(line);lstrcpynW(line+n,label,256-n);}}
             details_status_line(dc,line,x,2,end-4,h-1,VIEW_RGB(31,50,68));
         }

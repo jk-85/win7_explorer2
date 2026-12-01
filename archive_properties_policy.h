@@ -32,12 +32,14 @@ static BOOL arc_property_packed(const ArcEntry *all,const ArcEntry *e,unsigned l
     for(;all;all=all->next)if(all!=e&&!all->directory&&((all->meta.block_known&&all->meta.block==e->meta.block)||(!all->meta.block_known&&all->size)))return 0;
     *packed=e->meta.packed;return 1;
 }
-static void arc_property_number(unsigned long long n,LPWSTR out){
-    WCHAR reverse[32];int count=0,digits=0;do{if(digits&&digits%3==0)reverse[count++]=L'.';reverse[count++]=(WCHAR)(L'0'+n%10);digits++;n/=10;}while(n);
+static void arc_property_number_lang(unsigned long long n,LPWSTR out,int english){
+    WCHAR reverse[32];int count=0,digits=0;do{if(digits&&digits%3==0)reverse[count++]=english?L',':L'.';reverse[count++]=(WCHAR)(L'0'+n%10);digits++;n/=10;}while(n);
     int i=0;while(count)out[i++]=reverse[--count];out[i]=0;
 }
-static void arc_property_size(unsigned long long n,LPWSTR out){
-    arc_property_number(n/1024u+(n%1024u!=0),out);LPWSTR p=out+lstrlenW(out);LPCWSTR s=L" KB (";while(*s)*p++=*s++;
-    arc_property_number(n,p);p+=lstrlenW(p);s=n==1?L" Byte)":L" Bytes)";while((*p++=*s++)){}
+static void arc_property_size_lang(unsigned long long n,LPWSTR out,int english){
+    arc_property_number_lang(n/1024u+(n%1024u!=0),out,english);LPWSTR p=out+lstrlenW(out);LPCWSTR s=L" KB (";while(*s)*p++=*s++;
+    arc_property_number_lang(n,p,english);p+=lstrlenW(p);s=english?(n==1?L" byte)":L" bytes)"):(n==1?L" Byte)":L" Bytes)");while((*p++=*s++)){}
 }
+static inline void arc_property_number(unsigned long long n,LPWSTR out){arc_property_number_lang(n,out,0);}
+static inline void arc_property_size(unsigned long long n,LPWSTR out){arc_property_size_lang(n,out,0);}
 #endif

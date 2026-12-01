@@ -22,6 +22,15 @@ static HRESULT known_folder_target(int kind,PIDL *out){
     if(!FAILED(hr)&&*out)return S_OK;
     if(*out)CoTaskMemFree(*out);*out=NULL;return FAILED(hr)?hr:E_FAIL;
 }
+/* Prefer the registered physical PIDL (including redirected folders), not
+   Win10's This PC alias or the potentially obsolete shortcut target. */
+static HRESULT win10_known_folder_target(int kind,PIDL *out){
+    *out=NULL;const GUID *id=known_folder_guid(kind);if(!id)return E_FAIL;
+    HRESULT hr=SHGetKnownFolderIDList(id,KF_FLAG_NO_ALIAS,NULL,out);
+    if(!FAILED(hr)&&*out)return S_OK;
+    if(*out)CoTaskMemFree(*out);*out=NULL;
+    return known_folder_target(kind,out);
+}
 static BOOL approved_destination(Pane *t,PIDL p){
     if(!p||!t->approved_pidl)return 0;
     if(ILIsEqual(t->approved_pidl,p))return 1;
@@ -37,11 +46,12 @@ static void keep_known_alternate(NavRequest *r,PIDL p){
     }
     CoTaskMemFree(p);
 }
-static void prepare_known_alternates(NavRequest *r){
+static void prepare_known_alternates(NavRequest *r,BOOL win10){
     LPWSTR filesystem=NULL,parsing=NULL;
     SHGetNameFromIDList(r->target,SIGDN_FILESYSPATH_NAV,&filesystem);
     SHGetNameFromIDList(r->target,SIGDN_DESKTOPABSOLUTEPARSING,&parsing);
     int kind=known_folder_name(parsing);
+    if(win10&&!kind)kind=win10_known_folder_alias(parsing);
     /* The desktop namespace PIDL is valid even though its first cb is zero. */
     if(!*(const unsigned short*)r->target)kind=KNOWN_DESKTOP;
     for(int k=KNOWN_DESKTOP;k<=KNOWN_DOWNLOADS;k++){
@@ -54,6 +64,14 @@ static void prepare_known_alternates(NavRequest *r){
             p=NULL;if(!FAILED(SHGetKnownFolderIDList(id,KF_FLAG_NO_ALIAS,NULL,&p)))keep_known_alternate(r,p);else if(p)CoTaskMemFree(p);
             p=NULL;if(path&&*path&&!FAILED(SHParseDisplayName(path,NULL,&p,0,NULL)))keep_known_alternate(r,p);else if(p)CoTaskMemFree(p);
             p=NULL;if(!FAILED(SHParseDisplayName(k==KNOWN_DESKTOP?L"shell:Desktop":L"shell:Downloads",NULL,&p,0,NULL)))keep_known_alternate(r,p);else if(p)CoTaskMemFree(p);
+            if(win10){
+                /* Win10 This PC uses a second Downloads namespace CLSID. */
+                p=NULL;if(!FAILED(SHParseDisplayName(win10_known_this_pc(k),NULL,&p,0,NULL)))keep_known_alternate(r,p);else if(p)CoTaskMemFree(p);
+                if(k==KNOWN_DOWNLOADS){
+                    p=NULL;if(!FAILED(SHParseDisplayName(L"::{088E3905-0323-4B02-9826-5D99428E115F}",NULL,&p,0,NULL)))keep_known_alternate(r,p);else if(p)CoTaskMemFree(p);
+                    p=NULL;if(!FAILED(SHParseDisplayName(L"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\::{374DE290-123F-4565-9164-39C4925E467B}",NULL,&p,0,NULL)))keep_known_alternate(r,p);else if(p)CoTaskMemFree(p);
+                }
+            }
         }
         if(path)CoTaskMemFree(path);
     }

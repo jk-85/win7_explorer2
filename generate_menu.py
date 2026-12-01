@@ -33,10 +33,10 @@ view['children']=view['children'][:4]+ext[2]['children']+[sep()]+view['children'
 # v14: permanently unsupported frame toolbars / Explorer bar removed.
 view['children']=[n for n in view['children'] if n['id'] not in (41473,41520)]
 # v40: remove the obsolete Windows authenticity check from Help.
-help['children']=[ext[3]['children'][0],sep()]+[n for n in help['children'] if n['id']!=41220]
+help['children']=[n for n in help['children'] if n['id'] not in (28817,41220)]
 # Separators with native IDs are never commands. Disable unsupported shell
 # entries initially; runtime refresh enables only actual implemented commands.
-static_enabled={40993,41474,41089,41090,41096,41251,41218,28817}
+static_enabled={40993,41474,41089,41090,41096,41251,41218}
 for x in base:
  def normalize(nodes):
   for n in nodes:

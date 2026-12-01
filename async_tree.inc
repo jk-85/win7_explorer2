@@ -175,6 +175,13 @@ static void icon_request_work(AsyncJob *base){
         r->icon=sys?ImageList_GetIcon(sys,info.iIcon&0x00ffffff,1u):NULL;
         if(!r->icon){PIDL target=ILClone(r->pidl);if(target){if(!FAILED(resolve_tree_link(&target))&&!ILIsEqual(target,r->pidl))SHGetFileInfoW((LPCWSTR)target,0,&info,sizeof(info),SHGFI_PIDL|SHGFI_ICON|SHGFI_SMALLICON);CoTaskMemFree(target);r->icon=info.hIcon;}}
     }else {SHGetFileInfoW((LPCWSTR)r->pidl,0,&info,sizeof(info),SHGFI_PIDL|SHGFI_ICON|SHGFI_SMALLICON);r->icon=info.hIcon;}
+    if(win10_compat&&!r->icon&&!*(const unsigned short*)r->pidl){
+        PIDL desktop=NULL;
+        if(!FAILED(win10_known_folder_target(KNOWN_DESKTOP,&desktop))&&desktop){
+            info=(FAV_FILEINFO){0};SHGetFileInfoW((LPCWSTR)desktop,0,&info,sizeof(info),SHGFI_PIDL|SHGFI_ICON|SHGFI_SMALLICON);r->icon=info.hIcon;
+        }
+        if(desktop)CoTaskMemFree(desktop);
+    }
     base->result=r->icon?S_OK:E_FAIL;
 }
 static void icon_request_dispose(AsyncJob *base){IconRequest *r=(IconRequest*)base;if(r->icon)DestroyIcon(r->icon);if(r->pidl)CoTaskMemFree(r->pidl);CoTaskMemFree(r);}

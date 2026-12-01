@@ -32,7 +32,7 @@ static DWORD insert_dropped_favorites(FavoriteEntry *entries,HANDLE target,BOOL 
         FavoriteEntry *e=entries;entries=e->next;
         PIDL p=e->pidl;e->pidl=NULL;
         HANDLE h=insert_node(favorites_root,preceding,p,NULL,e->label,NODE_FAVORITE_LINK,0);
-        NavNode *n=tree_node(h);if(n){n->source=e->source;preceding=h;count++;}
+        NavNode *n=tree_node(h);if(n){n->source=e->source;localize_favorite_node(h);preceding=h;count++;}
         free_favorite_entry(e);
     }
     if(count){

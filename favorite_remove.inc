@@ -7,10 +7,10 @@
 #define FAVORITE_DELETE_LABEL L"&Löschen"
 static WCHAR favorite_removal_path[PATH_CAP];
 static BOOL confirm_favorite_removal(LPCWSTR message){
-    return MessageBoxW(mainwin,message,L"Favorit entfernen",FAVORITE_MB_YESNO|FAVORITE_MB_ICONQUESTION|FAVORITE_MB_DEFBUTTON2)==FAVORITE_IDYES;
+    return MessageBoxW(mainwin,ui_text(message),ui_text(L"Favorit entfernen"),FAVORITE_MB_YESNO|FAVORITE_MB_ICONQUESTION|FAVORITE_MB_DEFBUTTON2)==FAVORITE_IDYES;
 }
 static void favorite_remove_error(void){
-    MessageBoxW(mainwin,L"Der Favorit konnte nicht entfernt werden. Möglicherweise wurde der Eintrag geändert oder der Zugriff verweigert.",L"Favorit entfernen",MB_OK|MB_ICONWARNING);
+    MessageBoxW(mainwin,ui_text(L"Der Favorit konnte nicht entfernt werden. Möglicherweise wurde der Eintrag geändert oder der Zugriff verweigert."),ui_text(L"Favorit entfernen"),MB_OK|MB_ICONWARNING);
 }
 static BOOL remove_favorite(const FavoriteSource *source){
     if(source->kind==FAVORITE_SHORTCUT){
@@ -18,18 +18,18 @@ static BOOL remove_favorite(const FavoriteSource *source){
         BOOL path_ok=favorite_build_source_path(favorite_removal_path,PATH_CAP,directory,source->filename);
         if(directory)CoTaskMemFree(directory);
         if(!path_ok||!favorite_can_delete(source,GetFileAttributesW(favorite_removal_path))){favorite_remove_error();return 0;}
-        if(!confirm_favorite_removal(L"Diese Favoritenverknüpfung dauerhaft löschen?\n\nDer Zielordner und seine Dateien bleiben unverändert."))return 0;
+        if(!confirm_favorite_removal(ui_text(L"Diese Favoritenverknüpfung dauerhaft löschen?\n\nDer Zielordner und seine Dateien bleiben unverändert.")))return 0;
         /* Revalidate after the modal confirmation. DeleteFileW cannot delete
            directories and does not dereference a shortcut or symbolic link. */
         if(!favorite_can_delete(source,GetFileAttributesW(favorite_removal_path))||!DeleteFileW(favorite_removal_path)){favorite_remove_error();return 0;}
     }else if(favorite_can_hide(source)){
-        if(!confirm_favorite_removal(L"Diesen Eintrag aus den Favoriten entfernen?\n\nEs werden keine Ordner oder Dateien gelöscht."))return 0;
+        if(!confirm_favorite_removal(ui_text(L"Diesen Eintrag aus den Favoriten entfernen?\n\nEs werden keine Ordner oder Dateien gelöscht.")))return 0;
         if(source->kind==FAVORITE_HIDE_ONLY&&!favorite_write_hidden(favorite_hidden_files_key,source->filename)){favorite_remove_error();return 0;}
     }else{favorite_remove_error();return 0;}
     /* If a default shortcut is removed, don't immediately synthesize the
        corresponding virtual fallback. A real shortcut can be added again. */
     if(!favorite_hide_default(source->priority))
-        MessageBoxW(mainwin,L"Der Favorit wurde entfernt. Die Ausblendung des Standard-Eintrags konnte aber nicht dauerhaft gespeichert werden.",L"Favorit entfernen",MB_OK|MB_ICONWARNING);
+        MessageBoxW(mainwin,ui_text(L"Der Favorit wurde entfernt. Die Ausblendung des Standard-Eintrags konnte aber nicht dauerhaft gespeichert werden."),ui_text(L"Favorit entfernen"),MB_OK|MB_ICONWARNING);
     return 1;
 }
 static void finish_favorite_removal(const FavoriteSource *source){
@@ -45,7 +45,7 @@ static void run_favorite_context(FavoriteSource source,POINT point){
     navigation_depth++;
     HMENU popup=CreatePopupMenu();BOOL removed=0;
     if(popup){
-        if(AppendMenuW(popup,MF_STRING,1,FAVORITE_DELETE_LABEL)){
+        if(AppendMenuW(popup,MF_STRING,1,ui_text(FAVORITE_DELETE_LABEL))){
             UINT choice=TrackPopupMenu(popup,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,point.x,point.y,0,mainwin,NULL);
             if(choice==1&&!closing){menu_command_running=1;removed=remove_favorite(&source);menu_command_running=0;}
         }

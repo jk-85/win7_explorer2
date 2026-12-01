@@ -80,9 +80,15 @@ static FavoriteEntry *collect_favorites(FavoriteEntry **entries,BOOL hidden_rece
                     int source_kind=favorite_source_kind(fd.name,fd.attrs);
                     if(source_kind==FAVORITE_HIDE_ONLY&&favorite_read_hidden(favorite_hidden_files_key,fd.name))continue;
                     lstrcpynW(favorites_file_path+prefix,fd.name,PATH_CAP-prefix);
-                    PIDL pidl=NULL;if(FAILED(SHParseDisplayName(favorites_file_path,NULL,&pidl,0,NULL))||!pidl){if(pidl)CoTaskMemFree(pidl);continue;}
                     WCHAR basename[260];lstrcpynW(basename,fd.name,260);int n=lstrlenW(basename);
                     if(n>4&&!lstrcmpiW(basename+n-4,L".lnk"))basename[n-4]=0;
+                    PIDL pidl=NULL;
+                    /* Win10 legacy standard Links entries may have a stale
+                       Shell target. Keep the original .lnk source for removal
+                       and ordering; use the registered folder for browsing. */
+                    int known=win10_compat&&source_kind==FAVORITE_SHORTCUT?known_folder_name(basename):KNOWN_NONE;
+                    if(known)win10_known_folder_target(known,&pidl);
+                    if(!pidl&&(FAILED(SHParseDisplayName(favorites_file_path,NULL,&pidl,0,NULL))||!pidl)){if(pidl)CoTaskMemFree(pidl);continue;}
                     LPWSTR title=NULL;SHGetNameFromIDList(pidl,SIGDN_NORMALDISPLAY,&title);
                     LPCWSTR label=title&&*title?title:basename;
                     int rank=favorite_name_priority(label),rawrank=favorite_name_priority(basename);if(rawrank<rank)rank=rawrank;

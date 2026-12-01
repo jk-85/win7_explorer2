@@ -1,6 +1,7 @@
 #ifndef EXPLORER2_SEARCH_POLICY_H
 #define EXPLORER2_SEARCH_POLICY_H
-#define RECENT_LIMIT 25
+#define RECENT_LIMIT 25 /* address MRU and legacy search registry capacity */
+#define SEARCH_RECENT_LIMIT 10
 #define SEARCH_CAP 1024
 /* Native history can revisit a search-ms folder without a live search scope. */
 static inline BOOL search_parsing_name(LPCWSTR path){

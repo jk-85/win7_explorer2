@@ -84,7 +84,7 @@ typedef struct ArchiveDrop ArchiveDrop;
 struct ArchiveDrop{TreeDrop base;ULONG refs;int slot;HWND hwnd;BOOL accepts;int highlight;};
 struct ArchiveView{
     HWND list,progress_label,progress_bar;ArchiveDrop *drop;BOOL registered,rendering,encrypted,special,icons;
-    int sort_column,shown_progress;BOOL sort_descending,progress_visible,marquee;
+    int sort_column,shown_progress;BOOL sort_descending,progress_visible,marquee,type_visible;
     LPWSTR file,folder,address;PIDL file_pidl;ArcEntry *entries;ArcStamp stamp;
     ArcTemp *cached;unsigned generation,cached_generation,context_generation;POINT context_point;BOOL context_item;
 };
@@ -97,15 +97,15 @@ static BOOL archive_updates_pending(void){return archive_updates!=0;}
 static BOOL archive_is_active(int slot){return valid(slot)&&tabs[slot].archive!=NULL;}
 static LPCWSTR archive_tab_label(int slot){
     Pane *t=&tabs[slot];if(archive_is_active(slot))return arc_basename(t->archive->address);
-    if(t->search_result)return *t->search_scope_label?t->search_scope_label:L"Suchergebnisse";
-    return t->label;
+    if(t->search_result)return *t->search_scope_label?(t->search_scope_generated?ui_text(t->search_scope_label):t->search_scope_label):ui_text(L"Suchergebnisse");
+    return t->label_generated?ui_text(t->label):t->label;
 }
 static LPCWSTR archive_address(int slot){return archive_is_active(slot)?tabs[slot].archive->address:NULL;}
 static HWND archive_window(int slot){return archive_is_active(slot)?tabs[slot].archive->list:NULL;}
 static int archive_count(int slot){return archive_is_active(slot)?(int)SendMessageW(tabs[slot].archive->list,ARC_LVM_GETITEMCOUNT,0,0):0;}
 static void archive_status_error(int slot,int outcome){
     LPCWSTR status=outcome==ARC_NO_ENGINE?L"7-Zip nicht gefunden. Bitte 7-Zip installieren (7z.exe).":outcome==ARC_NO_FILE?L"7z-Archiv nicht erreichbar.":outcome==ARC_CHANGED?L"Archiv wurde geändert. Bitte mit F5 aktualisieren.":outcome==ARC_PROTECTED?L"Verschlüsselte oder spezielle Archive können hier nicht geändert werden.":outcome==ARC_COLLISION?L"Dateiname existiert bereits im Archiv. Nichts wurde überschrieben.":outcome==ARC_NOT_SUPPORTED?L"Archiv enthält nicht unterstützte Pfade oder Einträge.":L"7z-Vorgang fehlgeschlagen (Datei, Pfad, Passwort oder Archiv prüfen).";
-    set_status(slot,status);if(visible(slot))MessageBoxW(mainwin,status,app_title,MB_OK|MB_ICONWARNING);
+    set_status(slot,status);if(visible(slot))MessageBoxW(mainwin,ui_text(status),app_title,MB_OK|MB_ICONWARNING);
 }
 static void archive_update_address(int slot){
     Pane *p=&tabs[slot];ArchiveView *v=p->archive;if(!v)return;
@@ -114,17 +114,61 @@ static void archive_update_address(int slot){
     recent_record_address(slot,v->address);p->editing=0;refresh_address(slot,1);update_label(slot);if(p->new_folder_button)EnableWindow(p->new_folder_button,0);if(p->view_button)EnableWindow(p->view_button,0);
 }
 static void archive_size_text(unsigned long long n,WCHAR *out){WCHAR rev[24];int j=0;do{rev[j++]=(WCHAR)(L'0'+n%10);n/=10;}while(n);int k=0;while(j)out[k++]=rev[--j];out[k]=0;}
+/* Internal 7z folders use the same explicit per-folder opt-in, with a
+   native list-view column instead of IColumnManager. Keep Name/Size indices
+   stable by appending Type at index 2. */
+static BOOL archive_set_type_column(ArchiveView *v,BOOL show){
+    if(v->type_visible==show)return 1;
+    if(show){ArcLVColumn c={0};c.mask=1u|2u|4u|8u;c.width=145;c.text=(LPWSTR)ui_text(L"Typ");c.subitem=2;
+        if((int)SendMessageW(v->list,ARC_LVM_INSERTCOLUMNW,2,(LPARAM)&c)<0)return 0;}
+    else if(!SendMessageW(v->list,ARC_LVM_FIRST+28,2,0))return 0; /* LVM_DELETECOLUMN */
+    v->type_visible=show;return 1;
+}
+static void archive_restore_sort(int slot,ArchiveView *v){
+    WCHAR key[68];FolderState state;
+    v->sort_column=0;v->sort_descending=0;
+    if(!folder_state_key(key,slot,L'A',v->file,v->folder,NULL))key[0]=0;
+    archive_set_type_column(v,(load_type_columns(key)&1u)!=0);
+    if(folder_state_load(key,&state)&&state.sort_count==1){
+        if(state.sort[0].key.pid<=2){v->sort_column=(int)state.sort[0].key.pid;v->sort_descending=state.sort[0].direction<0;}
+    }
+}
+static void archive_save_sort(int slot,ArchiveView *v){
+    WCHAR key[68];FolderState state={.version=FOLDER_STATE_VERSION,.mode=FVM_DETAILS,.size=-1,.sort_count=1};
+    state.sort[0].key.pid=(DWORD)v->sort_column;state.sort[0].direction=v->sort_descending?-1:1;
+    if(folder_state_key(key,slot,L'A',v->file,v->folder,NULL))folder_state_save(key,&state);
+}
 static int WINAPI archive_compare_items(LPARAM a,LPARAM b,LPARAM context){
     ArchiveView *v=(ArchiveView*)context;return arc_compare_rows((ArcEntry*)a,(ArcEntry*)b,v->sort_column,v->sort_descending);
 }
 static void archive_sort_rows(ArchiveView *v){
     SendMessageW(v->list,ARC_LVM_SORTITEMS,(WPARAM)v,(LPARAM)archive_compare_items);
     HWND header=(HWND)SendMessageW(v->list,ARC_LVM_GETHEADER,0,0);
-    if(header)for(int col=0;col<3;col++){ArcHeaderItem i={0};i.mask=4u;
-        if(SendMessageW(header,0x120bu,col,(LPARAM)&i)){i.fmt&=~0x600;if(col==v->sort_column)i.fmt|=v->sort_descending?0x200:0x400;SendMessageW(header,0x120cu,col,(LPARAM)&i);}}
+    if(header)for(int col=0;col<(v->type_visible?3:2);col++){ArcHeaderItem i={0};i.mask=4u;
+        if(SendMessageW(header,0x120bu,col,(LPARAM)&i)){i.fmt&=~0x600;if((col==0?0:col==1?2:1)==v->sort_column)i.fmt|=v->sort_descending?0x200:0x400;SendMessageW(header,0x120cu,col,(LPARAM)&i);}}
 }
 static ArcEntry *archive_row(ArchiveView *v,int row){
     if(row<0)return NULL;ArcLVItem i={0};i.mask=ARC_LVIF_PARAM;i.item=row;return SendMessageW(v->list,ARC_LVM_GETITEMW,0,(LPARAM)&i)?(ArcEntry*)i.param:NULL;
+}
+static void archive_type_cell(ArchiveView *v,int row,const ArcEntry *e){
+    if(!v->type_visible||!e)return;
+    WCHAR text[264];arc_type_text_lang(e,text,ui_english);ArcLVItem i={0};i.subitem=2;i.text=text;
+    SendMessageW(v->list,ARC_LVM_SETITEMTEXTW,row,(LPARAM)&i);
+}
+static void archive_update_type_text(ArchiveView *v){
+    if(v->type_visible){int count=(int)SendMessageW(v->list,ARC_LVM_GETITEMCOUNT,0,0);
+        for(int row=0;row<count;row++)archive_type_cell(v,row,archive_row(v,row));}
+}
+static void archive_type_menu(int slot,POINT point){
+    if(!archive_is_active(slot)||tabs[slot].pending_archive||menu_command_running)return;
+    ArchiveView *v=tabs[slot].archive;HMENU m=CreatePopupMenu();if(!m)return;
+    AppendMenuW(m,MF_STRING|(v->type_visible?8u:0),1,ui_text(L"Typ"));
+    menu_command_running=1;UINT cmd=TrackPopupMenu(m,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,point.x,point.y,0,mainwin,NULL);DestroyMenu(m);
+    if(cmd==1&&tabs[slot].archive==v&&archive_set_type_column(v,!v->type_visible)){
+        WCHAR key[68];if(folder_state_key(key,slot,L'A',v->file,v->folder,NULL))save_type_columns(key,v->type_visible?1u:0u);
+        archive_update_type_text(v);archive_sort_rows(v);
+    }
+    menu_command_running=0;
 }
 static void archive_render(int slot){
     ArchiveView *v=tabs[slot].archive;if(!v||!v->list)return;v->rendering=1;v->generation++;v->cached=NULL;
@@ -136,8 +180,8 @@ static void archive_render(int slot){
         ArcLVItem i={0};i.mask=ARC_LVIF_TEXT|ARC_LVIF_PARAM;i.item=row;i.text=(LPWSTR)child;i.param=(LPARAM)e;
         if(v->icons){i.mask|=ARC_LVIF_IMAGE;i.image=archive_file_icon(e);}
         int inserted=(int)SendMessageW(v->list,ARC_LVM_INSERTITEMW,0,(LPARAM)&i);if(inserted<0)continue;row++;
-        WCHAR type[264];arc_type_text(e,type);i.subitem=1;i.text=type;SendMessageW(v->list,ARC_LVM_SETITEMTEXTW,inserted,(LPARAM)&i);
-        WCHAR size[32];if(!e->directory){archive_size_text(arc_display_kb(e->size),size);lstrcpynW(size+lstrlenW(size),L" KB",4);i.subitem=2;i.text=size;SendMessageW(v->list,ARC_LVM_SETITEMTEXTW,inserted,(LPARAM)&i);}
+        WCHAR size[32];if(!e->directory){archive_size_text(arc_display_kb(e->size),size);lstrcpynW(size+lstrlenW(size),L" KB",4);i.subitem=1;i.text=size;SendMessageW(v->list,ARC_LVM_SETITEMTEXTW,inserted,(LPARAM)&i);}
+        archive_type_cell(v,inserted,e);
     }
     archive_sort_rows(v);SendMessageW(v->list,ARC_WM_REDRAW,1,0);InvalidateRect(v->list,NULL,1);v->rendering=0;
     archive_update_address(slot);if(visible(slot))set_count_part(slot&1,row);
@@ -158,7 +202,7 @@ static void archive_progress_show(int slot){
     if(!show)return;int code=arc_progress_read(&r->progress);if(code==v->shown_progress)return;v->shown_progress=code;
     static const LPCWSTR phases[]={L"7z: Wartet auf Verarbeitung",L"7z: Vorbereitung",L"7z: Quelldateien kopieren (je Datei)",L"7z: Archivkopie erstellen",L"7z: Dateien komprimieren",L"7z: Archiv prüfen",L"7z: Archiv übernehmen",L"7z: Temporäre Dateien aufräumen"};
     int phase=arc_progress_phase(code),pct=arc_progress_percent(code);if(phase<0||phase>=8)return;
-    WCHAR text[128];lstrcpynW(text,r->op==ARC_OP_SHA256?(phase==ARC_STAGE_VERIFY?L"SHA256: Prüfsumme berechnen":L"SHA256: Datei entpacken"):phase==ARC_STAGE_COMPRESS&&arc_edit_operation(r->op)?L"7z: Archiv bearbeiten":phases[phase],128);if(pct>=0){int n=lstrlenW(text);text[n++]=L' ';text[n++]=L'–';text[n++]=L' ';archive_size_text((unsigned)pct,text+n);n=lstrlenW(text);text[n++]=L'%';text[n]=0;}
+    WCHAR text[128];lstrcpynW(text,ui_text(r->op==ARC_OP_SHA256?(phase==ARC_STAGE_VERIFY?L"SHA256: Prüfsumme berechnen":L"SHA256: Datei entpacken"):phase==ARC_STAGE_COMPRESS&&arc_edit_operation(r->op)?L"7z: Archiv bearbeiten":phases[phase]),128);if(pct>=0){int n=lstrlenW(text);text[n++]=L' ';text[n++]=L'–';text[n++]=L' ';archive_size_text((unsigned)pct,text+n);n=lstrlenW(text);text[n++]=L'%';text[n]=0;}
     if(v->progress_label&&v->progress_bar){SetWindowTextW(v->progress_label,text);BOOL marquee=pct<0;
         /* PBS_MARQUEE and PBM_SETMARQUEE are available with comctl32 v6 on Win7. */
         LONG style=GetWindowLongW(v->progress_bar,-16);if(marquee!=!!(style&8)){
@@ -166,7 +210,7 @@ static void archive_progress_show(int slot){
         }
         if(marquee){if(!v->marquee){SendMessageW(v->progress_bar,0x40au,1,35);v->marquee=1;}}
         else SendMessageW(v->progress_bar,0x402u,(WPARAM)pct,0);
-    }else set_status(slot,text);
+    }else set_status(slot,ARC_PENDING_TEXT);
 }
 static void archive_progress_tick(void){for(int slot=0;slot<MAX_PANES;slot++)if(archive_is_active(slot))archive_progress_show(slot);}
 
@@ -238,15 +282,15 @@ static BOOL archive_create_view(int slot,ArchiveRequest *r){
     v->list=CreateWindowExW(0x200u,L"SysListView32",L"",WS_CHILD|WS_TABSTOP|WS_CLIPSIBLINGS|ARC_LVS_SHAREIMAGELISTS|0x0001u|0x0008u,0,0,1,1,t->host,NULL,instance,NULL);if(!v->list)goto fail;
     SendMessageW(v->list,WM_SETFONT,(WPARAM)GetStockObject(17),1);SetWindowTheme(v->list,L"Explorer",NULL);SendMessageW(v->list,ARC_LVM_SETEXTENDEDLISTVIEWSTYLE,0,0x20u|0x10000u);
     archive_init_icons(v);
-    static const LPCWSTR names[]={L"Name",L"Typ",L"Größe"};static const int widths[]={220,110,115};
-    for(int i=0;i<3;i++){ArcLVColumn c={0};c.mask=1u|2u|4u|8u;c.width=widths[i];c.text=(LPWSTR)names[i];c.subitem=i;c.fmt=i==2?1:0;SendMessageW(v->list,ARC_LVM_INSERTCOLUMNW,i,(LPARAM)&c);}
+    static const LPCWSTR names[]={L"Name",L"Größe"};static const int widths[]={220,115};
+    for(int i=0;i<2;i++){ArcLVColumn c={0};c.mask=1u|2u|4u|8u;c.width=widths[i];c.text=(LPWSTR)ui_text(names[i]);c.subitem=i;c.fmt=i==1?1:0;SendMessageW(v->list,ARC_LVM_INSERTCOLUMNW,i,(LPARAM)&c);}
     v->progress_label=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_CLIPSIBLINGS|0x80u,0,0,1,1,t->host,NULL,instance,NULL);
     v->progress_bar=CreateWindowExW(0,L"msctls_progress32",L"",WS_CHILD|WS_CLIPSIBLINGS,0,0,1,1,t->host,NULL,instance,NULL);
     if(v->progress_label&&v->progress_bar){SendMessageW(v->progress_label,WM_SETFONT,(WPARAM)GetStockObject(17),1);SendMessageW(v->progress_bar,0x406u,0,100);}
     else {if(v->progress_label)DestroyWindow(v->progress_label);if(v->progress_bar)DestroyWindow(v->progress_bar);v->progress_label=v->progress_bar=NULL;}
     ArchiveDrop *d=CoTaskMemAlloc(sizeof(*d));if(!d)goto fail;*d=(ArchiveDrop){.base={&arc_drop_vtbl},.refs=1,.slot=slot,.hwnd=v->list,.highlight=-1};v->drop=d;
     if(FAILED(RegisterDragDrop(v->list,&d->base)))goto fail;v->registered=1;
-    archive_destroy_view(slot);search_reset(slot);t->search_address_locked=0;t->archive=v;v->file_pidl=r->file_pidl;r->file_pidl=NULL;v->entries=r->entries;r->entries=NULL;v->stamp=r->stamp;v->encrypted=r->encrypted;v->special=r->special;
+    remember_ordinary_view(t);archive_destroy_view(slot);search_reset(slot);t->search_address_locked=0;t->archive=v;archive_restore_sort(slot,v);v->file_pidl=r->file_pidl;r->file_pidl=NULL;v->entries=r->entries;r->entries=NULL;v->stamp=r->stamp;v->encrypted=r->encrypted;v->special=r->special;
     clear_native_menus();reset_selection_metadata(slot);archive_resize(slot);archive_render(slot);ShowWindow(v->list,ARC_SW_SHOWNA);if(visible(slot)){activate_pane(slot);SetFocus(v->list);}return 1;
  fail:if(v->drop){v->drop->slot=-1;if(v->registered)RevokeDragDrop(v->list);arc_drop_release(&v->drop->base);}if(v->progress_label)DestroyWindow(v->progress_label);if(v->progress_bar)DestroyWindow(v->progress_bar);if(v->list)DestroyWindow(v->list);if(v->file)CoTaskMemFree(v->file);if(v->folder)CoTaskMemFree(v->folder);if(v->address)CoTaskMemFree(v->address);CoTaskMemFree(v);return 0;
 }
@@ -310,12 +354,12 @@ static void archive_job_finish(AsyncJob *job){
     ArchiveView *v=t->archive;if(!v||lstrcmpiW(v->file,r->path))return;
     if(arc_write_operation(r->op)||r->op==ARC_OP_REFRESH){
         arc_free_entries(v->entries);v->entries=r->entries;r->entries=NULL;v->stamp=r->stamp;v->encrypted=r->encrypted;v->special=r->special;
-        if(*v->folder&&!arc_find_entry(v->entries,v->folder)){CoTaskMemFree(v->folder);v->folder=arc_dup(L"");}
+        if(*v->folder&&!arc_find_entry(v->entries,v->folder)){CoTaskMemFree(v->folder);v->folder=arc_dup(L"");archive_restore_sort(slot,v);}
         archive_tree_refresh(slot);archive_render(slot);
         if(r->target&&(r->op==ARC_OP_RENAME||r->op==ARC_OP_MKDIR))for(int row=0;row<archive_count(slot);row++){ArcEntry *e=archive_row(v,row);if(e&&!lstrcmpW(e->path,r->target)){ArcLVItem i={0};i.state=i.stateMask=ARC_LVIS_SELECTED|ARC_LVIS_FOCUSED;SendMessageW(v->list,ARC_LVM_SETITEMSTATE,row,(LPARAM)&i);SendMessageW(v->list,ARC_LVM_FIRST+19,row,0);break;}}
         set_status(slot,arc_write_operation(r->op)?L"7z-Archiv erfolgreich aktualisiert.":L"7z-Archiv aktualisiert.");return;
     }
-    if(r->op==ARC_OP_SHA256){if(archive_copy_sha(r->digest))set_status(slot,L"SHA256 Summe in Zwischenablage kopiert.");else {set_status(slot,L"Zwischenablage nicht verfügbar.");if(visible(slot))MessageBoxW(mainwin,r->digest,L"SHA256 – Zwischenablage nicht verfügbar",MB_OK|MB_ICONWARNING);}return;}
+    if(r->op==ARC_OP_SHA256){if(archive_copy_sha(r->digest))set_status(slot,L"SHA256 Summe in Zwischenablage kopiert.");else {set_status(slot,L"Zwischenablage nicht verfügbar.");if(visible(slot))MessageBoxW(mainwin,r->digest,ui_text(L"SHA256 – Zwischenablage nicht verfügbar"),MB_OK|MB_ICONWARNING);}return;}
     ArcTemp *tmp=arc_retain_temp(r->temp);r->temp=NULL;
     if(r->op==ARC_OP_ENTRY){LPWSTR p=arc_join(tmp->path,r->inputs->relative);if(p){if((UINT_PTR)ShellExecuteW(mainwin,L"open",p,NULL,tmp->path,SW_SHOW)<=32)archive_status_error(slot,ARC_FAIL);else set_status(slot,L"Datei aus temporärer Kopie geöffnet.");CoTaskMemFree(p);}return;}
     if(v->generation==r->generation){v->cached=tmp;v->cached_generation=r->generation;set_status(slot,L"Dateien zum Kopieren bereit. Bei Bedarf erneut ziehen.");if(visible(slot)&&(GetAsyncKeyState(ARC_VK_LBUTTON)&0x8000)){
@@ -339,7 +383,7 @@ static BOOL queue_archive_location(int slot,LPCWSTR path){
 }
 static BOOL archive_set_folder(int slot,LPCWSTR folder){
     ArchiveView *v=tabs[slot].archive;if(!v||tabs[slot].pending_archive)return 0;ArcEntry *e=*folder?arc_find_entry(v->entries,folder):NULL;if(*folder&&(!e||!e->directory))return 0;
-    LPWSTR s=arc_dup(e?e->path:L"");if(!s)return 0;CoTaskMemFree(v->folder);v->folder=s;tabs[slot].search_address_locked=0;search_reset(slot);archive_render(slot);return 1;
+    LPWSTR s=arc_dup(e?e->path:L"");if(!s)return 0;CoTaskMemFree(v->folder);v->folder=s;archive_restore_sort(slot,v);tabs[slot].search_address_locked=0;search_reset(slot);archive_render(slot);return 1;
 }
 static BOOL archive_navigate(int slot,UINT flags){
     if(!archive_is_active(slot))return 0;if(archive_write_pending(slot)){set_status(slot,ARC_PENDING_TEXT);return 1;}
@@ -389,11 +433,11 @@ static void archive_edit_command(int slot,int op){
     int count=archive_selected_count(v);ArcEntry *one=archive_single_selected(v);WCHAR name[256]={0};LPWSTR target=NULL;
     if(op==ARC_OP_DELETE){
         if(!count)return;
-        BOOL saved=menu_command_running;menu_command_running=1;int answer=MessageBoxW(mainwin,L"Ausgewählte Elemente und gegebenenfalls deren Unterordner endgültig aus dem 7z-Archiv löschen?",L"Löschen",0x4u|0x20u|0x100u);menu_command_running=saved;if(answer!=6)return;
+        BOOL saved=menu_command_running;menu_command_running=1;int answer=MessageBoxW(mainwin,ui_text(L"Ausgewählte Elemente und gegebenenfalls deren Unterordner endgültig aus dem 7z-Archiv löschen?"),ui_text(L"Löschen"),0x4u|0x20u|0x100u);menu_command_running=saved;if(answer!=6)return;
     }else if(op==ARC_OP_MKDIR||op==ARC_OP_RENAME){
         if(op==ARC_OP_RENAME&&!one)return;
-        lstrcpynW(name,op==ARC_OP_MKDIR?L"Neuer Ordner":arc_basename(one->path),256);
-        if(!archive_prompt_name(op==ARC_OP_MKDIR?L"Neuer Ordner":L"Umbenennen",name))return;
+        lstrcpynW(name,op==ARC_OP_MKDIR?ui_text(L"Neuer Ordner"):arc_basename(one->path),256);
+        if(!archive_prompt_name(op==ARC_OP_MKDIR?ui_text(L"Neuer Ordner"):ui_text(L"Umbenennen"),name))return;
         if(op==ARC_OP_RENAME){LPWSTR parent=arc_dup(one->path);if(parent){LPWSTR base=(LPWSTR)arc_basename(parent);if(base==parent)*parent=0;else base[-1]=0;target=arc_join(parent,name);CoTaskMemFree(parent);}}
         else target=arc_join(v->folder,name);if(!target||!arc_relative_valid(target)){if(target)CoTaskMemFree(target);archive_status_error(slot,ARC_NOT_SUPPORTED);return;}
         if(op==ARC_OP_RENAME&&!lstrcmpW(one->path,target)){CoTaskMemFree(target);return;}
@@ -418,10 +462,10 @@ static BOOL archive_context_prepare(ArchiveView *v){
 static void archive_context(int slot){
     if(!archive_is_active(slot)||tabs[slot].pending_archive||menu_command_running)return;ArchiveView *v=tabs[slot].archive;if(v->context_generation!=v->generation)return;POINT p=v->context_point;HMENU m=CreatePopupMenu();if(!m)return;
     int n=v->context_item?archive_selected_count(v):0;BOOL edit=archive_can_edit(slot);BOOL hash=n==1&&archive_can_hash(slot);
-    AppendMenuW(m,MF_STRING|(n==1?0:ARC_MF_DISABLED),1,L"Öffnen");AppendMenuW(m,MF_SEPARATOR,0,NULL);
-    AppendMenuW(m,MF_STRING|(edit&&n?0:ARC_MF_DISABLED),4,L"Löschen");AppendMenuW(m,MF_STRING|(edit?0:ARC_MF_DISABLED),5,L"Neuer Ordner");AppendMenuW(m,MF_STRING|(edit&&n==1?0:ARC_MF_DISABLED),6,L"Umbennen");
-    AppendMenuW(m,MF_STRING|(hash?0:ARC_MF_DISABLED),7,L"SHA256 Summe in Zwischenablage kopieren");AppendMenuW(m,MF_SEPARATOR,0,NULL);
-    AppendMenuW(m,MF_STRING,2,L"Aktualisieren");AppendMenuW(m,MF_SEPARATOR,0,NULL);AppendMenuW(m,MF_STRING|(n?0:ARC_MF_DISABLED),8,L"Eigenschaften");
+    AppendMenuW(m,MF_STRING|(n==1?0:ARC_MF_DISABLED),1,ui_text(L"Öffnen"));AppendMenuW(m,MF_SEPARATOR,0,NULL);
+    AppendMenuW(m,MF_STRING|(edit&&n?0:ARC_MF_DISABLED),4,ui_text(L"Löschen"));AppendMenuW(m,MF_STRING|(edit?0:ARC_MF_DISABLED),5,ui_text(L"Neuer Ordner"));AppendMenuW(m,MF_STRING|(edit&&n==1?0:ARC_MF_DISABLED),6,ui_text(L"Umbenennen"));
+    AppendMenuW(m,MF_STRING|(hash?0:ARC_MF_DISABLED),7,ui_text(L"SHA256 Summe in Zwischenablage kopieren"));AppendMenuW(m,MF_SEPARATOR,0,NULL);
+    AppendMenuW(m,MF_STRING,2,ui_text(L"Aktualisieren"));AppendMenuW(m,MF_SEPARATOR,0,NULL);AppendMenuW(m,MF_STRING|(n?0:ARC_MF_DISABLED),8,ui_text(L"Eigenschaften"));
     menu_command_running=1;UINT cmd=TrackPopupMenu(m,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,p.x,p.y,0,mainwin,NULL);DestroyMenu(m);
     if(cmd==1&&n==1)archive_open_row(slot,-1);else if(cmd==2)archive_refresh(slot);else if(cmd==8&&n)archive_properties(slot);
     else if(cmd==4&&edit&&n)archive_edit_command(slot,ARC_OP_DELETE);else if(cmd==5&&edit)archive_edit_command(slot,ARC_OP_MKDIR);else if(cmd==6&&edit&&n==1)archive_edit_command(slot,ARC_OP_RENAME);else if(cmd==7&&hash)archive_edit_command(slot,ARC_OP_SHA256);
@@ -431,7 +475,7 @@ static BOOL archive_list_notify(HWND h,NMHDR *hdr){
     if(!hdr)return 0;int slot=pane_for_window(h);if(!archive_is_active(slot))return 0;ArchiveView *v=tabs[slot].archive;if(hdr->hwndFrom!=v->list)return 0;
     if(hdr->code==ARC_NM_SETFOCUS)activate_pane(slot);
     if(hdr->code==ARC_LVN_ITEMCHANGED&&!v->rendering){ArcNotify *n=(ArcNotify*)hdr;if((n->newState^n->oldState)&ARC_LVIS_SELECTED){v->generation++;v->cached=NULL;}}
-    if(hdr->code==ARC_LVN_COLUMNCLICK){ArcNotify *n=(ArcNotify*)hdr;if(n->subitem>=0&&n->subitem<3){if(v->sort_column==n->subitem)v->sort_descending=!v->sort_descending;else {v->sort_column=n->subitem;v->sort_descending=0;}archive_sort_rows(v);}return 1;}
+    if(hdr->code==ARC_LVN_COLUMNCLICK){ArcNotify *n=(ArcNotify*)hdr;if(n->subitem>=0&&n->subitem<(v->type_visible?3:2)){int column=n->subitem==0?0:n->subitem==1?2:1;if(v->sort_column==column)v->sort_descending=!v->sort_descending;else {v->sort_column=column;v->sort_descending=0;}archive_sort_rows(v);archive_save_sort(slot,v);}return 1;}
     if(hdr->code==ARC_LVN_BEGINDRAG){activate_pane(slot);PostMessageW(mainwin,ARC_WM_APP_DRAG,slot,(LPARAM)v->list);}
     if(hdr->code==ARC_NM_DBLCLK){activate_pane(slot);PostMessageW(mainwin,ARC_WM_APP_OPEN,slot,(LPARAM)v->list);}
     if(hdr->code==ARC_NM_RCLICK){activate_pane(slot);if(archive_context_prepare(v))PostMessageW(mainwin,ARC_WM_APP_CONTEXT,slot,(LPARAM)v->list);}
@@ -440,7 +484,7 @@ static BOOL archive_list_notify(HWND h,NMHDR *hdr){
 static BOOL archive_select_all(int slot){if(!archive_is_active(slot))return 0;ArcLVItem i={0};i.state=i.stateMask=ARC_LVIS_SELECTED;SendMessageW(tabs[slot].archive->list,ARC_LVM_SETITEMSTATE,(WPARAM)-1,(LPARAM)&i);return 1;}
 static BOOL archive_key(int slot,HWND focus,MSG *m){if(!archive_is_active(slot)||focus!=archive_window(slot))return 0;if(m->wParam==VK_RETURN){if(GetKeyState(VK_MENU)<0)archive_properties(slot);else archive_open_row(slot,-1);return 1;}if(m->wParam==0x2eu){archive_edit_command(slot,ARC_OP_DELETE);return 1;}if(m->wParam==0x71u){archive_edit_command(slot,ARC_OP_RENAME);return 1;}if(m->wParam=='A'&&GetKeyState(VK_CONTROL)<0){archive_select_all(slot);return 1;}return 0;}
 static BOOL archive_menu_action(int slot,UINT id){
-    if(!archive_is_active(slot))return 0;if(id==ID_PROPERTIES||id==28691){archive_properties(slot);return 1;}if(id==ID_OPEN){archive_open_row(slot,-1);return 1;}
+    if(!archive_is_active(slot))return 0;if(id==28723){POINT p;GetCursorPos(&p);archive_type_menu(slot,p);return 1;}if(id==ID_PROPERTIES||id==28691){archive_properties(slot);return 1;}if(id==ID_OPEN){archive_open_row(slot,-1);return 1;}
     if(!is_edit(GetFocus())){if(id==ID_NEW_FOLDER){archive_edit_command(slot,ARC_OP_MKDIR);return 1;}if(id==ID_DELETE||id==28689){archive_edit_command(slot,ARC_OP_DELETE);return 1;}if(id==ID_RENAME||id==28690){archive_edit_command(slot,ARC_OP_RENAME);return 1;}}
     if(id==ID_NEW_FOLDER||id==ID_DELETE||id==ID_RENAME||id==ID_COPY||id==ID_CUT||id==ID_PASTE||id==28688||id==28689||id==28690||id==28696||id==28697||id==28698||id==28706||id==28722||id==28723){if(!is_edit(GetFocus())){set_status(slot,L"Dieser Befehl ist im 7z-Archiv nicht verfügbar. Dateien per Drag & Drop kopieren.");return 1;}}
     return 0;

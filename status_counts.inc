@@ -8,12 +8,13 @@
 static int displayed_counts[2]={-100,-100};
 static void status_message(LPCWSTR text){
     if(!statusbar||closing)return;
+    text=ui_text(text);
     SendMessageW(statusbar,SB_SETTEXTW,SBT_NOBORDERS,(LPARAM)text);
     SendMessageW(statusbar,SB_SETTIPTEXTW,0,(LPARAM)text);
 }
 static void set_count_part(int side,int number){
     if(!statusbar||closing||side<0||side>1||displayed_counts[side]==number)return;
-    WCHAR text[32];format_item_count(number,text);
+    WCHAR text[32];format_item_count_lang(number,text,ui_english);
     SendMessageW(statusbar,SB_SETTEXTW,(WPARAM)(side+1)|SBT_NOBORDERS,(LPARAM)text);
     SendMessageW(statusbar,SB_SETTIPTEXTW,side+1,(LPARAM)text);
     displayed_counts[side]=number;

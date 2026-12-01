@@ -116,10 +116,20 @@ static void clean_label(LPCWSTR src,WCHAR *dst){
     while(n&&(dst[n-1]==L' '||dst[n-1]==L'.'||dst[n-1]==0x2026))n--;dst[n]=0;
 }
 static BOOL label_eq(LPCWSTR a,LPCWSTR b){WCHAR x[256],y[256];clean_label(a,x);clean_label(b,y);return !lstrcmpiW(x,y);}
+/* Compare both frame languages when finding native Shell commands. Never
+   translate a live Shell menu or use the chosen application language as a verb. */
+static BOOL frame_label_eq(LPCWSTR a,LPCWSTR b){
+    if(label_eq(a,b))return 1;
+    if((label_eq(a,L"Öffnen")&&label_eq(b,L"Open"))||(label_eq(a,L"Open")&&label_eq(b,L"Öffnen")))return 1;
+    for(unsigned i=0;i<sizeof(ui_menu_labels)/sizeof(ui_menu_labels[0]);i++){
+        const UiMenuLabel *m=&ui_menu_labels[i];
+        if((label_eq(a,m->de)&&label_eq(b,m->en))||(label_eq(a,m->en)&&label_eq(b,m->de)))return 1;
+    }return 0;
+}
 static BOOL find_menu_label(HMENU menu,LPCWSTR label,BOOL popup,BOOL recurse,HMENU *parent,UINT *position,MENUITEMINFOW *out){
     int n=GetMenuItemCount(menu);for(int i=0;i<n;i++){
         MENUITEMINFOW info;WCHAR text[256];if(!read_menu_item(menu,(UINT)i,&info,text,256))continue;
-        if((info.hSubMenu!=NULL)==popup&&label_eq(text,label)){if(parent)*parent=menu;if(position)*position=(UINT)i;if(out)*out=info;return 1;}
+        if((info.hSubMenu!=NULL)==popup&&frame_label_eq(text,label)){if(parent)*parent=menu;if(position)*position=(UINT)i;if(out)*out=info;return 1;}
         if(recurse&&info.hSubMenu&&find_menu_label(info.hSubMenu,label,popup,recurse,parent,position,out))return 1;
     }return 0;
 }
@@ -182,16 +192,15 @@ static void invert_selection(void){
 }
 static const UINT view_ids[]={28749,28751,28750,28752,28753,28747,28748,28754};
 static void change_view_size(UINT index){
-    FolderView2 *f=current_folder_view2();if(!f){view_mode(view_modes[index]);return;}
-    HRESULT hr=f->v->SetViewModeAndIconSize(f,view_modes[index],view_sizes[index]);f->v->base.Release((FolderView*)f);
-    if(FAILED(hr))set_status(active,L"Diese Ansicht ist hier nicht verfügbar.");
-    else apply_favorite_positioning(active);
-    update_view_button(active);
+    if(index>=VIEW_COUNT)return;
+    cancel_view_wheel_steps(active);
+    set_pane_view(active,view_modes[index],view_sizes[index],1);
 }
 static UINT view_checked(UINT mode,int size){
     return mode?view_ids[view_index(mode,size)]:0;
 }
 #include "details_dialog.inc"
+#include "group_menu.inc"
 static UINT native_command_label(NativeMenu *m,HMENU root,LPCWSTR label,BOOL recurse){
     MENUITEMINFOW info;
     if(!root||!find_menu_label(root,label,0,recurse,NULL,NULL,&info)||!native_valid(m,info.wID)||(info.fState&MFS_DISABLED))return 0;
@@ -212,6 +221,7 @@ static UINT native_history_command(NativeMenu *m,BOOL redo){
         clean_label(label,clean);if(!fallback&&history_caption(clean,redo))fallback=info.wID;
     }return fallback;
 }
+static void update_language_menu_checks(void);
 static void prepare_menu(void){
     if(menu_preparing||menu_command_running||closing)return;
     menu_preparing=1;clear_native_menus();if(hidden_view_count||bg_menu.cm||sel_menu.cm){menu_preparing=0;return;}menu_focus=GetFocus();sync_pane(menu_focus);menu_slot=active;
@@ -256,12 +266,13 @@ static void prepare_menu(void){
     customize_native_id=native_command_label(&bg_menu,bg_menu.root,L"Ordner anpassen",0);
     if(!customize_native_id)customize_native_id=native_command_label(&bg_menu,bg_menu.root,L"Diesen Ordner anpassen",0);
     if(!customize_native_id)customize_native_id=native_command_label(&bg_menu,bg_menu.root,L"Customize this folder",0);
-    menu_state(28723,has_view&&(details_native_id||can_choose_details()),0);
+    menu_state(28723,(has_view&&(details_native_id||can_choose_details()))||(archive_is_active(active)&&!tabs[active].pending_archive),0);
     menu_state(28722,has_view&&(customize_native_id||filesystem_folder()),0);
-    for(UINT i=0;i<sizeof(popup_slots)/sizeof(popup_slots[0]);i++){
+    for(UINT i=0;i<3;i++){
         PopupSlot *p=&popup_slots[i];MENUITEMINFOW info;WCHAR text[256];
         if(read_menu_item(p->parent,p->pos,&info,text,256))attach_native_popup(p,text);
     }
+    attach_group_popup(&popup_slots[3],has_view);
     BOOL filesystem=0;if(has_view){DWORD attr=GetFileAttributesW(tabs[active].path);filesystem=attr!=0xffffffffu&&(attr&0x10u);}
     if(!popup_slots[0].attached){MENUITEMINFOW info={0};info.cbSize=sizeof(info);info.fMask=MIIM_STATE;info.fState=filesystem?0:MFS_DISABLED;SetMenuItemInfoW(popup_slots[0].parent,popup_slots[0].pos,1,&info);menu_state(ID_NEW_FOLDER,filesystem,0);}
     menu_state(28705,has_folder_view||text_edit,0);menu_state(28706,has_view2&&!text_edit,0);
@@ -269,8 +280,22 @@ static void prepare_menu(void){
     menu_state(ID_SHOW_TABBAR,1,tabbar_visible);
     UINT checked=view_checked(mode,size);for(UINT i=0;i<8;i++)menu_state(view_ids[i],has_folder_view&&(has_view2||i>=3),view_ids[i]==checked);
     menu_state(41474,1,status_visible);menu_state(33104,has_view,0);menu_state(41249,has_view,0);menu_state(41250,has_view,0);menu_state(40994,has_view,0);menu_state(41504,has_view,0);
+    update_language_menu_checks();
     hide_unavailable_view_items();
     if(mainwin)DrawMenuBar(mainwin);menu_preparing=0;
+}
+static void update_language_menu_checks(void){
+    menu_state(ID_LANGUAGE_DE,1,!ui_english);menu_state(ID_LANGUAGE_EN,1,ui_english);
+}
+static void localize_frame_menu(void){
+    for(unsigned i=0;i<sizeof(ui_menu_labels)/sizeof(ui_menu_labels[0]);i++){
+        const UiMenuLabel *entry=&ui_menu_labels[i];HMENU parent;UINT pos;MENUITEMINFOW info;
+        if(find_menu_id(menu_root,entry->id,&parent,&pos,&info)){
+            info.fMask=MIIM_STRING;info.dwTypeData=(LPWSTR)(ui_english?entry->en:entry->de);
+            SetMenuItemInfoW(parent,pos,1,&info);
+        }
+    }
+    update_language_menu_checks();
 }
 static BOOL install_menu(HWND h){
     menu_root=LoadMenuIndirectW(original_menu_template);if(!menu_root)return 0;
@@ -286,13 +311,24 @@ static BOOL install_menu(HWND h){
        !AppendMenuW(tools_info.hSubMenu,MF_STRING,ID_SHOW_TABBAR,L"Tab-Leiste anzeigen")){
         DestroyMenu(menu_root);menu_root=NULL;return 0;
     }
-    /* Add application-specific search help directly below native Help. */
-    HMENU help_menu=NULL;UINT help_pos=0;MENUITEMINFOW help_item={0};
+    /* Keep AQS help and About, but remove the obsolete Windows Help entry. */
+    MENUITEMINFOW help_info,help_item={0};
     help_item.cbSize=sizeof(help_item);help_item.fMask=MIIM_ID|MIIM_STRING|MIIM_STATE|MIIM_FTYPE;
     help_item.wID=ID_AQS_HELP;help_item.dwTypeData=(LPWSTR)L"&AQS-Suchfilter – Hilfe...";
-    if(!find_menu_id(menu_root,28817,&help_menu,&help_pos,NULL)||
-       !InsertMenuItemW(help_menu,help_pos+1,1,&help_item)){
+    if(!find_menu_id(menu_root,33024,NULL,NULL,&help_info)||!help_info.hSubMenu||
+       !InsertMenuItemW(help_info.hSubMenu,0,1,&help_item)||
+       !InsertMenuItemW(help_info.hSubMenu,1,1,&(MENUITEMINFOW){.cbSize=sizeof(MENUITEMINFOW),.fMask=MIIM_FTYPE,.fType=MF_SEPARATOR})){
         DestroyMenu(menu_root);menu_root=NULL;return 0;
+    }
+    HMENU language=CreatePopupMenu();
+    if(!language||!AppendMenuW(language,MF_STRING,ID_LANGUAGE_DE,L"Deutsch")||
+       !AppendMenuW(language,MF_STRING,ID_LANGUAGE_EN,L"Englisch")){
+        if(language)DestroyMenu(language);DestroyMenu(menu_root);menu_root=NULL;return 0;
+    }
+    MENUITEMINFOW lang={0};lang.cbSize=sizeof(lang);lang.fMask=MIIM_ID|MIIM_STRING|MIIM_SUBMENU;
+    lang.wID=ID_LANGUAGE_MENU;lang.dwTypeData=(LPWSTR)L"Sprache";lang.hSubMenu=language;
+    if(!InsertMenuItemW(tools_info.hSubMenu,GetMenuItemCount(tools_info.hSubMenu),1,&lang)){
+        DestroyMenu(language);DestroyMenu(menu_root);menu_root=NULL;return 0;
     }
     menu_state(ID_SCROLL_CURSOR,1,scroll_under_cursor);
     menu_state(ID_SHOW_TABBAR,1,tabbar_visible);
@@ -301,6 +337,7 @@ static BOOL install_menu(HWND h){
         const LPCWSTR labels[]={L"Neu",L"Anordnen nach",L"Sortieren nach",L"Gruppieren nach"};
         if((!find_menu_id(menu_root,p->id,&p->parent,&p->pos,&info)&&!find_menu_label(menu_root,labels[i],1,1,&p->parent,&p->pos,&info))||!info.hSubMenu){DestroyMenu(menu_root);menu_root=NULL;return 0;}p->fallback=info.hSubMenu;
     }
+    localize_frame_menu();
     if(!SetMenu(h,menu_root)){DestroyMenu(menu_root);menu_root=NULL;return 0;}return 1;
 }
 static BOOL contains_popup(HMENU parent,HMENU child){
@@ -311,7 +348,7 @@ static BOOL forward_menu_message(UINT m,WPARAM w,LPARAM l,LRESULT *result){
     if(!menu_loop||!bg_menu.ex)return 0;
     if(m==WM_INITMENUPOPUP||m==WM_UNINITMENUPOPUP||m==WM_MENUCHAR){
         HMENU sub=(HMENU)(m==WM_MENUCHAR?l:w);BOOL is_native=0;
-        for(UINT i=0;i<sizeof(popup_slots)/sizeof(popup_slots[0]);i++)if(contains_popup(popup_slots[i].attached,sub)){is_native=1;break;}
+        for(UINT i=0;i<3;i++)if(contains_popup(popup_slots[i].attached,sub)){is_native=1;break;}
         if(!is_native)return 0;
     }else if((m==WM_DRAWITEM||m==WM_MEASUREITEM)&&w!=0)return 0;
     HRESULT hr=E_FAIL;if(bg_menu.exversion==3)hr=bg_menu.ex->v->HandleMenuMsg2(bg_menu.ex,m,w,l,result);
@@ -321,7 +358,9 @@ static BOOL forward_menu_message(UINT m,WPARAM w,LPARAM l,LRESULT *result){
 static HRESULT invoke_native_at(NativeMenu *m,UINT id,int slot){
     if(!native_valid(m,id)||slot!=active||!valid(active))return E_FAIL;
     CMINVOKECOMMANDINFO ci={0};ci.cbSize=sizeof(ci);ci.hwnd=mainwin;ci.lpVerb=(const char*)(UINT_PTR)(id-m->first);ci.nShow=SW_SHOW;
+    TypeEdit edit={0};if(id==details_native_id&&m==&bg_menu)edit=begin_type_edit(&tabs[slot]);
     menu_command_running=1;HRESULT hr=m->cm->v->InvokeCommand(m->cm,&ci);menu_command_running=0;
+    end_type_edit(edit,!FAILED(hr));
     if(FAILED(hr))set_status(active,L"Befehl ist für die aktuelle Auswahl nicht verfügbar.");
     return hr;
 }
@@ -340,6 +379,7 @@ static BOOL invoke_history(BOOL redo){
     native_free(&m);return 1;
 }
 static BOOL original_menu_command(UINT id){
+    if(group_menu_command(id))return 1;
     if(id>=MENU_BG_FIRST&&id<=MENU_BG_LAST){invoke_native(&bg_menu,id);return 1;}
     if(id>=MENU_SEL_FIRST&&id<=MENU_SEL_LAST){invoke_native(&sel_menu,id);return 1;}
     if(id==28699||id==28704)return invoke_history(id==28704);
@@ -362,7 +402,7 @@ static BOOL original_menu_command(UINT id){
     case 28698:shell_verb(SVGIO_BACKGROUND,"paste");break;
     case 28705:select_all();break;
     case 28706:invert_selection();break;
-    case 28723:if(!details_native_id||FAILED(invoke_native(&bg_menu,details_native_id)))choose_details();break;
+    case 28723:if(can_choose_details())choose_details();else if(!details_native_id||FAILED(invoke_native(&bg_menu,details_native_id)))choose_details();break;
     case 28722:if(!customize_native_id||FAILED(invoke_native(&bg_menu,customize_native_id)))customize_folder();break;
     case 41474:status_visible=!status_visible;ShowWindow(statusbar,status_visible?SW_SHOW:SW_HIDE);layout();break;
     case 41249:navigate(SBSP_NAVIGATEBACK);break;
@@ -373,7 +413,6 @@ static BOOL original_menu_command(UINT id){
     case 41090:WNetDisconnectDialog(mainwin,1);break;
     case 41096:open_control(L"/name Microsoft.SyncCenter");break;
     case 41251:open_control(L"/name Microsoft.FolderOptions");break;
-    case 28817:if((UINT_PTR)ShellExecuteW(mainwin,L"open",L"HelpPane.exe",NULL,NULL,SW_SHOW)<=32)help();break;
     case 41218:ShellAboutW(mainwin,L"Explorer2",L"Explorer2",LoadIconW(instance,(LPCWSTR)(UINT_PTR)1));break;
     default:return 0;
     }return 1;
