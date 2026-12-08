@@ -1,0 +1,21 @@
+Third-party component: 7-Zip Extra 26.06, x64 standalone console engine (7za.exe)
+Copyright (C) 1999-2026 Igor Pavlov.
+Source and project: https://www.7-zip.org/
+
+The engine and License.txt were extracted unchanged from the supplied 7z2606-extra.7z package.
+The included License.txt contains the original LGPL/BSD notices. LGPL-2.1.txt contains the full LGPL 2.1 license text.
+Explorer2 embeds the engine as RCDATA 7001 and License.txt as RCDATA 7002.
+The engine is a separate process, not linked to the Explorer2 program. It is unpacked to a per-job temporary directory and removed on normal completion.
+The bundled archive functionality requires no separate 7-Zip installation.
+
+SHA-256 of original uploaded Extra package:
+396c180f12d2247c24b0b1fcd482c6fc2a2700f61211ffede1061dd971f5e104
+SHA-256 of 7za.exe:
+dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa
+SHA-256 of License.txt:
+39d2187b942cc88818dd959e53c6b7dddd152097a42061467c4d56050168d646
+SHA-256 of Explorer2.exe:
+ed7a7ab79b7fbbef06d31c687c4aad877d9b651f8efea48594dcc73f08937749
+
+The corresponding upstream 7-Zip 26.06 source code is not part of this package.
+Obtain the exact corresponding source from the official 7-Zip project and comply with the applicable LGPL and BSD redistribution terms if you redistribute this build. The engine has not been modified. Publisher identity/digital signature has not been independently verified. All embedded bytes match the user-supplied package.

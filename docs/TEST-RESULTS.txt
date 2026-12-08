@@ -1,0 +1,86 @@
+test_address_view.c 0
+test_archive_listing.c 0
+test_archive_open.c 0
+test_async_jobs.c 0
+test_column_apply.c 0
+test_embedded_engine.c 0
+test_favorite_context_policy.c 0
+test_favorite_drop_refresh.c 0
+test_favorite_order_store.c 0
+test_favorite_remove.c 0
+test_favorite_reorder.c 0
+test_favorite_shell_view.c 0
+test_favorites.c 0
+test_folder_view_state.c 0
+test_grouping.c 0
+test_navigation_buttons.c 0
+test_navigation_policy.c 0
+test_portable_tree.c 0
+test_scroll_cursor.c 0
+test_splitter.c 0
+test_splitter_input.c 0
+test_status_counts.c 0
+test_travel_targets.c 0
+test_tree_drop.c 0
+test_tree_scroll.c 0
+test_ui_policy.c 0
+test_v23_features.c 0
+test_v31_policies.c 0
+test_v32_policies.c 0
+test_v33_archive_edits.c 0
+test_v34_properties.c 0
+test_v36_search.c 0
+test_v37_history_icons.c 0
+test_v37_search.c 0
+test_v38_dates.c 0
+test_v38_filters.c 0
+test_v40_tree.c 0
+test_view_header.c 0
+test_view_native.c 0
+test_view_wheel.c 0
+test_win10_size.c 0
+test_7zip_resource.py 0
+test_archive_type_column.py 0
+test_language.py 0
+test_menu_template.py 0
+test_native_view.py 0
+test_search_edit.py 0
+test_v25_integration.py 0
+test_v26_integration.py 0
+test_v27_integration.py 0
+test_v28_integration.py 0
+test_v29_integration.py 0
+test_v30_integration.py 0
+test_v31_integration.py 0
+test_v33_integration.py 0
+test_v34_integration.py 0
+test_v38_integration.py 0
+test_v39_help.py 0
+test_v40_tab_label.py 0
+test_installer.py 0
+
+60/60 host suites passed. C test suites use Clang -std=c11 -fshort-wchar -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer.
+
+Both bundled and unbundled Windows x64 builds completed successfully with build.sh.
+Actual final executable resource/PE checks:
+RCDATA 7001: 1328640 bytes, SHA-256 dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa
+RCDATA 7002: 5188 bytes, SHA-256 39d2187b942cc88818dd959e53c6b7dddd152097a42061467c4d56050168d646
+All 21 original Explorer2 resources preserved
+Windows 7-targeted x64 GUI executable: 1923072 bytes, SHA-256 ed7a7ab79b7fbbef06d31c687c4aad877d9b651f8efea48594dcc73f08937749
+
+NSIS 3.08 makensis and a Windows runtime were unavailable; the setup and CMD script were not executed. test_installer.py is static validation only.
+Native Windows execution, archive CLI round-trip and GUI tests not performed (Linux host, no Windows runtime).
+
+
+Follow-up: Windows 7 build and NSIS batch syntax correction
+- test_installer.py: updated static regression checks passed (version gate, no nested FOR /F, CRLF, matching native/legacy import and target flags, full build ordering).
+- build-windows.py: executed with Clang/LLD 17.0.0 on Linux, output directory containing spaces and parentheses. Both x64 Windows 7 PE executables linked; resource equality checks passed.
+- verify_bundled_7zip.py: shipped original updated release and template still pass.
+- Windows 7 CMD execution, native Windows LLVM and NSIS 3.08 compilation/installation not tested; those tools/runtime are unavailable. The 60/60 host results above refer to the prior UI-change build.
+
+Project layout verification
+- All 60 host regression suites passed with the reorganized paths, running from outside the project directory. C suites compiled with Clang 17, -I src and -I include, AddressSanitizer and UndefinedBehaviorSanitizer.
+- scripts/build-windows.py and scripts/build.sh both produced bundled and unbundled Windows 7 x64 PE executables in separate verification directories. Embedded engine, license and original resources verified. Default bin output and NOTICE checksum update verified for the Python build.
+- Resource extraction scripts for the navigation glyphs, view glyphs and icon executed successfully in a verification copy.
+- Static installer payload, resource paths, uninstall paths and CMD checks passed. Native Windows 7, PowerShell bundling, source menu regeneration (requires original DLL resources) and NSIS 3.08 compilation were not executed.
+- The supplied application executables and all application C source, headers, implementation includes and third-party files are preserved byte-for-byte in the reorganized ZIP.
