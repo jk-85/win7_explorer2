@@ -15,7 +15,7 @@ dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa
 SHA-256 of License.txt:
 39d2187b942cc88818dd959e53c6b7dddd152097a42061467c4d56050168d646
 SHA-256 of Explorer2.exe:
-05918f3cb3a0105b66c55da427117dabd3e786a8fd88397695d98a4613a03bf9
+ed7a7ab79b7fbbef06d31c687c4aad877d9b651f8efea48594dcc73f08937749
 
 The corresponding upstream 7-Zip 26.06 source code is not part of this package.
 Obtain the exact corresponding source from the official 7-Zip project and comply with the applicable LGPL and BSD redistribution terms if you redistribute this build. The engine has not been modified. Publisher identity/digital signature has not been independently verified. All embedded bytes match the user-supplied package.

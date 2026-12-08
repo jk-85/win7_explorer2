@@ -601,6 +601,7 @@ DLL BOOL WINAPI ILRemoveLastID(PIDL);
 static BOOL is_computer_path(LPCWSTR path){return !lstrcmpiW(address_namespace_key(path),computer_path);}
 #include "status_counts.inc"
 #include "favorite_shell_view.inc"
+#include "view_header.inc"
 static LPCWSTR localized_friendly_address(LPCWSTR path,LPCWSTR label){
     LPCWSTR special=friendly_special_name(path);if(special)return ui_text(special);
     if((namespace_address(path)||!*path)&&(!label||!*label||namespace_address(label)))return ui_text(L"Ordner");
@@ -721,6 +722,7 @@ static HRESULT WINAPI ev_pending(Events* self,PIDL pidl){
 }
 static HRESULT WINAPI ev_view(Events* self,ShellView* view){
     Pane *t=&tabs[self->index];
+    if(!closing&&t->used&&view)apply_shell_header_policy(view);
     if(!closing&&t->used&&t->pending_favorite&&view&&!t->applying_favorite_options){
         t->applying_favorite_options=1;enable_favorite_positioning(view);t->applying_favorite_options=0;
     }
@@ -990,7 +992,7 @@ static HRESULT create_browser(int slot,LPCWSTR path,const GUID *known){
     hr=CoCreateInstance(&CLSID_ExplorerBrowser,NULL,1,&IID_IExplorerBrowser,(void**)&t->browser);
     if(FAILED(hr))return hr;
     install_archive_site(slot);
-    RECT rc;GetClientRect(t->host,&rc);FOLDERSETTINGS fs={FVM_DETAILS,0};
+    RECT rc;GetClientRect(t->host,&rc);FOLDERSETTINGS fs={FVM_DETAILS,FWF_NOHEADERINALLVIEWS};
     hr=t->browser->v->Initialize(t->browser,t->host,&rc,&fs);if(FAILED(hr))return hr;
     t->initialized=1;
     /* Do not reuse the Explorer.exe property bag or persist to it. */
@@ -1047,12 +1049,12 @@ static BOOL init_pane(int slot){
     t->back=ctrl(0,L"BUTTON",ui_text(tip_back),WS_TABSTOP|BS_OWNERDRAW,id);
     t->forward=ctrl(0,L"BUTTON",ui_text(tip_forward),WS_TABSTOP|BS_OWNERDRAW,id+1);
     t->up=ctrl(0,L"BUTTON",ui_text(tip_up),WS_TABSTOP|BS_OWNERDRAW,id+2);
+    t->new_folder_button=ctrl(0,L"BUTTON",ui_text(tip_new_folder),WS_TABSTOP|(folder_button_icon?BS_ICON:0),id+4);
+    t->view_button=ctrl(0,L"BUTTON",ui_text(tip_view),WS_TABSTOP|BS_SPLITBUTTON|BS_ICON,id+5);
     t->address_box=ctrl(0,L"COMBOBOX",L"",WS_TABSTOP|WS_VSCROLL_COMBO|CBS_DROPDOWN|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|0x40u,id+3);
     t->search_box=ctrl(0,L"COMBOBOX",L"",WS_TABSTOP|WS_VSCROLL_COMBO|CBS_DROPDOWN|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|0x40u,id+6);
     t->address=combo_edit(t->address_box,PATH_CAP-1);t->search=combo_edit(t->search_box,SEARCH_CAP-1);
     if(t->search){SendMessageW(t->search,EM_SETCUEBANNER,0,(LPARAM)ui_text(L"Suchen"));SendMessageW(t->search_box,0x1703u,0,(LPARAM)ui_text(L"Suchen"));}
-    t->new_folder_button=ctrl(0,L"BUTTON",ui_text(tip_new_folder),WS_TABSTOP|(folder_button_icon?BS_ICON:0),id+4);
-    t->view_button=ctrl(0,L"BUTTON",ui_text(tip_view),WS_TABSTOP|BS_SPLITBUTTON|BS_ICON,id+5);
     if(!t->host||!t->address||!t->search||!t->back||!t->forward||!t->up||!t->new_folder_button||!t->view_button){release_pane(slot);return 0;}
     show_pane(slot,0);
     if(!SetWindowSubclass(t->address,address_select_proc,1,0)){release_pane(slot);return 0;}
@@ -1503,7 +1505,7 @@ static BOOL focus_next_control(BOOL reverse){
         list[n]=tree_host;pane[n++]=-1;
     }
     if(valid(active))for(int slot=root_of(active);slot<=root_of(active)+1;slot++){
-        Pane *t=&tabs[slot];HWND controls[]={t->back,t->forward,t->up,t->address_box,t->search_box,t->new_folder_button,t->view_button,pane_view_window(slot)};
+        Pane *t=&tabs[slot];HWND controls[]={t->back,t->forward,t->up,t->new_folder_button,t->view_button,t->address_box,t->search_box,pane_view_window(slot)};
         for(int i=0;i<8;i++)if(controls[i]&&IsWindowVisible(controls[i])&&IsWindowEnabled(controls[i])){list[n]=controls[i];pane[n++]=i==7?slot:-1;}
     }
     HWND f=GetFocus();int at=-1;

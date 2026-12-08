@@ -8,12 +8,12 @@ int main(void){
     unsigned long cases=0;
     for(int width=SPLITTER_MIN_PANE;width<=7680;width++){
         AddressGeometry g=address_geometry(width);
-        assert(g.edit_x==ADDRESS_X && g.edit_width>=36);
+        assert(g.new_x==ADDRESS_X && g.edit_width>=36);
         assert(g.search_x==g.edit_x+g.edit_width+ADDRESS_BUTTON_GAP);
         assert(g.search_width>0&&g.search_width<g.edit_width&&g.search_width<=160);
-        assert(g.new_x==g.search_x+g.search_width+ADDRESS_BUTTON_GAP);
+        assert(g.edit_x==g.view_x+g.view_width+ADDRESS_BUTTON_GAP);
         assert(g.view_x==g.new_x+g.button_width+ADDRESS_BUTTON_GAP);
-        assert(g.view_x+g.view_width==width);
+        assert(g.search_x+g.search_width==width);
         cases++;
     }
     unsigned mode;int size;

@@ -67,13 +67,21 @@ int main(void){
         RECT r=browser_boxes[slot];assert(set_rect_calls[slot]==prior+1);
         assert(r.left==0&&r.top==0&&r.right==w&&r.bottom==height);
         assert(boxes[tabs[slot].host].top==CONTENT_TOP_FOR(shown)&&boxes[tabs[slot].host].bottom==CONTENT_TOP_FOR(shown)+height);
-        assert(boxes[tabs[slot].address_box].top==boxes[tabs[slot].search_box].top&&boxes[tabs[slot].address_box].bottom==boxes[tabs[slot].search_box].bottom);layouts++;
+        Pane *t=&tabs[slot];
+        assert(boxes[t->address_box].top==boxes[t->search_box].top&&boxes[t->address_box].bottom==boxes[t->search_box].bottom);
+        assert(boxes[t->back].left==31&&boxes[t->forward].left==boxes[t->back].right+ADDRESS_BUTTON_GAP);
+        assert(boxes[t->up].left==boxes[t->forward].right+ADDRESS_BUTTON_GAP);
+        assert(boxes[t->new_folder_button].left==boxes[t->up].right+ADDRESS_BUTTON_GAP);
+        assert(boxes[t->view_button].left==boxes[t->new_folder_button].right+ADDRESS_BUTTON_GAP);
+        assert(boxes[t->address_box].left==boxes[t->view_button].right+ADDRESS_BUTTON_GAP);
+        assert(boxes[t->search_box].left==boxes[t->address_box].right+ADDRESS_BUTTON_GAP&&boxes[t->search_box].right==31+w);layouts++;
     }
     tabs[0].initialized=0;int prior=set_rect_calls[0];layout_pane(0,0,SPLITTER_MIN_PANE,200);assert(set_rect_calls[0]==prior);tabs[0].initialized=1;
     for(int shown=0;shown<2;shown++)for(int d=0;d<20;d++)for(int h=0;h<20;h++)for(int rev=0;rev<2;rev++){
         tabbar_visible=shown;disabled=d;hidden=h;int expected[19],n=0;if(shown&&d!=1&&h!=1)expected[n++]=1;
         if(h!=3){if(d!=2&&h!=2)expected[n++]=2;expected[n++]=3;}
-        for(int i=4;i<=19;i++)if(i!=d&&i!=h)expected[n++]=i;
+        const int order[]={4,5,6,9,10,7,8,11,12,13,14,17,18,15,16,19};
+        for(int i=0;i<16;i++)if(order[i]!=d&&order[i]!=h)expected[n++]=order[i];
         for(int at=-1;at<n;at++){
             focused=at<0?0:expected[at];active=0;last_pane=-1;
             int next=focus_next_index(n,at,rev);assert(focus_next_control(rev));assert(focused==expected[next]);
@@ -81,7 +89,7 @@ int main(void){
         }
     }
     tabbar_visible=1;disabled=hidden=0;focused=25;assert(focus_next_control(0)&&focused==12);
-    focused=26;assert(focus_next_control(1)&&focused==18);
+    focused=26;assert(focus_next_control(1)&&focused==16);
     assert(other_file_pane(0)==1&&other_file_pane(1)==0);
     printf("Native view rollback: %u full-client layout cases and %u TAB/Shift+TAB focus cases passed; no synthetic row or custom view.\n",layouts,steps);
 }

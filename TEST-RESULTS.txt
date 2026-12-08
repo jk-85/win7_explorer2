@@ -35,6 +35,7 @@ test_v37_search.c 0
 test_v38_dates.c 0
 test_v38_filters.c 0
 test_v40_tree.c 0
+test_view_header.c 0
 test_view_native.c 0
 test_view_wheel.c 0
 test_win10_size.c 0
@@ -56,13 +57,23 @@ test_v34_integration.py 0
 test_v38_integration.py 0
 test_v39_help.py 0
 test_v40_tab_label.py 0
+test_installer.py 0
 
-58/58 host suites passed. C test suites use AddressSanitizer and UndefinedBehaviorSanitizer.
+60/60 host suites passed. C test suites use Clang -std=c11 -fshort-wchar -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer.
 
+Both bundled and unbundled Windows x64 builds completed successfully with build.sh.
 Actual final executable resource/PE checks:
 RCDATA 7001: 1328640 bytes, SHA-256 dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa
 RCDATA 7002: 5188 bytes, SHA-256 39d2187b942cc88818dd959e53c6b7dddd152097a42061467c4d56050168d646
 All 21 original Explorer2 resources preserved
-Windows 7-targeted x64 GUI executable: 1923072 bytes, SHA-256 05918f3cb3a0105b66c55da427117dabd3e786a8fd88397695d98a4613a03bf9
+Windows 7-targeted x64 GUI executable: 1923072 bytes, SHA-256 ed7a7ab79b7fbbef06d31c687c4aad877d9b651f8efea48594dcc73f08937749
 
+NSIS 3.08 makensis and a Windows runtime were unavailable; the setup and CMD script were not executed. test_installer.py is static validation only.
 Native Windows execution, archive CLI round-trip and GUI tests not performed (Linux host, no Windows runtime).
+
+
+Follow-up: Windows 7 build and NSIS batch syntax correction
+- test_installer.py: updated static regression checks passed (version gate, no nested FOR /F, CRLF, matching native/legacy import and target flags, full build ordering).
+- build-windows.py: executed with Clang/LLD 17.0.0 on Linux, output directory containing spaces and parentheses. Both x64 Windows 7 PE executables linked; resource equality checks passed.
+- verify_bundled_7zip.py: shipped original updated release and template still pass.
+- Windows 7 CMD execution, native Windows LLVM and NSIS 3.08 compilation/installation not tested; those tools/runtime are unavailable. The 60/60 host results above refer to the prior UI-change build.

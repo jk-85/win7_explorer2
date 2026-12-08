@@ -60,6 +60,8 @@ static void update_view_button(int slot){
     if(!valid(slot)||!tabs[slot].view_button)return;
     UINT mode;int size;if(!read_pane_view(slot,&mode,&size))return;
     unsigned i=view_index(mode,size);Pane *t=&tabs[slot];
+    /* Reassert the policy after mode changes and restored folder settings. */
+    apply_browser_header_policy(t->browser);
     if(i!=t->view_icon_index&&view_button_icons[i]){t->view_icon_index=i;SendMessageW(t->view_button,BM_SETIMAGE,IMAGE_ICON,(LPARAM)view_button_icons[i]);}
 }
 #include "view_native.inc"
