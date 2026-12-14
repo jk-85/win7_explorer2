@@ -122,6 +122,22 @@ int main(void){
     int calls=columns[0].set_calls;sync_type_columns(&tabs[0]);assert(columns[0].set_calls==calls);
     assert(save_type_columns(tabs[0].view_state_key,1));columns[0].available=2;sync_type_columns(&tabs[0]);assert(read_type_columns(&browsers[0],&mask)&&mask==0&&load_type_columns(tabs[0].view_state_key)==1);
     columns[0].available=4;sync_type_columns(&tabs[0]);assert(read_type_columns(&browsers[0],&mask)&&mask==1);
+    /* A native menu may return before its posted column command runs. */
+    for(int slot=0;slot<2;slot++){
+        visit(slot,L"C:\\Deferred");
+        for(int show=1;show>=0;show--){
+            DWORD desired=(DWORD)show;
+            edit=begin_type_edit(&tabs[slot]);end_type_edit(edit,1);
+            assert(pending_type_edit.valid);
+            assert(apply_type_columns(&browsers[slot],desired));
+            tick+=500;poll_folder_views(); /* timer inside a Shell message loop */
+            finish_pending_type_edit();   /* back in the application message loop */
+            tick+=500;poll_folder_views();
+            assert(load_type_columns(tabs[slot].view_state_key)==desired);
+            assert(read_type_columns(&browsers[slot],&mask)&&mask==desired);
+            visit(slot,L"C:\\Deferred");
+        }
+    }
     puts("Type visibility: authoritative header list, retained widths, independent opt-in, late defaults, cancel, retry and unsupported properties passed.");
     puts("Folder-view persistence: independent panes and folders, default Details, Type hiding, sort direction and multiple keys, same-folder tabs, scoped searches, write retry, rejected view, invalid record and archive keys passed.");
     return 0;
