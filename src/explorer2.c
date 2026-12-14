@@ -61,6 +61,7 @@ static void detect_windows_version(void){ExplorerVersion v={0};v.size=sizeof(v);
 #define WM_SETFONT 0x30
 #define WM_NOTIFY 0x4e
 #define WM_KEYDOWN 0x100
+#define WM_KEYUP 0x101
 #define WM_SYSKEYDOWN 0x104
 #define WM_COMMAND 0x111
 #define EM_SETSEL 0xB1
@@ -1604,6 +1605,11 @@ static int run(void){
     sync_tree_scroll();update_item_counts();SetTimer(h,TIMER_UI_SYNC,100,NULL);
     MSG msg;BOOL result;
     while((result=GetMessageW(&msg,NULL,0,0))>0){
+        if(pending_type_edit.valid&&IsWindowEnabled(mainwin)&&
+           ((msg.hwnd==mainwin&&msg.message==WM_TIMER&&msg.wParam==TIMER_UI_SYNC)||
+            msg.message==WM_LBUTTONDOWN||msg.message==WM_RBUTTONDOWN||msg.message==WM_KEYDOWN||
+            msg.message==WM_SYSKEYDOWN||msg.message==HOVER_WM_MOUSEWHEEL||msg.message==WM_CLOSE))
+            finish_pending_type_edit();
         if(handle_view_wheel(&msg))continue;
         retarget_hover_wheel(&msg);
         if(route_splitter_mouse(&msg))continue;
@@ -1618,6 +1624,7 @@ static int run(void){
            never infer a preference from automatic navigation/refresh. */
         TypeEdit type_edit={0};
         if(msg.message==WM_RBUTTONDOWN||msg.message==WM_RBUTTONUP||msg.message==WM_CONTEXTMENU||msg.message==WM_COMMAND||
+           (msg.message==WM_KEYUP&&msg.wParam==0x5du)||
            (msg.message==WM_KEYDOWN&&(msg.wParam==0x5du||(msg.wParam==0x79u&&GetKeyState(VK_SHIFT)<0)))){
             int slot=pane_for_window(msg.hwnd);
             if(valid(slot)&&(msg.hwnd==tabs[slot].host||IsChild(tabs[slot].host,msg.hwnd)))type_edit=begin_type_edit(&tabs[slot]);

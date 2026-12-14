@@ -113,14 +113,28 @@ static TypeEdit begin_type_edit(Pane *t){
     edit=(TypeEdit){.pane=t,.epoch=t->type_epoch,.before=mask,.mode=read_folder_state(t->browser).mode,.valid=1};
     type_edit_depth++;return edit;
 }
-static void end_type_edit(TypeEdit edit,BOOL accepted){
-    if(!edit.valid)return;
-    type_edit_depth--;
+/* Return once the change is recorded or this edit no longer owns the view. */
+static BOOL capture_type_edit(TypeEdit edit){
     Pane *t=edit.pane;
-    if(!accepted||!t->used||t->busy||t->archive||!t->browser||t->type_epoch!=edit.epoch||read_folder_state(t->browser).mode!=edit.mode)return;
-    DWORD after=0;if(!read_type_columns(t->browser,&after))return;
-    DWORD changed=(edit.before^after)&TYPE_COLUMN_MASK;if(!changed)return;
+    if(!t->used||t->busy||t->archive||!t->browser||t->type_epoch!=edit.epoch||read_folder_state(t->browser).mode!=edit.mode)return 1;
+    DWORD after=0;if(!read_type_columns(t->browser,&after))return 0;
+    DWORD changed=(edit.before^after)&TYPE_COLUMN_MASK;if(!changed)return 0;
     DWORD pref=t->type_dirty?t->type_columns:load_type_columns(t->view_state_key);
     t->type_columns=(pref&~changed)|(after&changed);
     t->type_dirty=!save_type_columns(t->view_state_key,t->type_columns);
+    return 1;
+}
+/* The native column menu can post work after its input handler returns.
+   Keep the original pane and column mask until the UI queue has drained. */
+static TypeEdit pending_type_edit;
+static void end_type_edit(TypeEdit edit,BOOL accepted){
+    if(!edit.valid)return;
+    if(accepted&&!capture_type_edit(edit)){pending_type_edit=edit;return;}
+    type_edit_depth--;
+}
+static void finish_pending_type_edit(void){
+    TypeEdit edit=pending_type_edit;
+    pending_type_edit=(TypeEdit){0};
+    capture_type_edit(edit);
+    type_edit_depth--;
 }
