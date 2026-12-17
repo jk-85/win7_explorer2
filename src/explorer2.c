@@ -301,6 +301,9 @@ DLL BOOL WINAPI AppendMenuW(HMENU,UINT,UINT_PTR,LPCWSTR);
 DLL BOOL WINAPI SetMenu(HWND,HMENU);
 DLL BOOL WINAPI DestroyMenu(HMENU);
 DLL HANDLE WINAPI ShellExecuteW(HWND,LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR,int);
+#define SHACF_FILESYS_DIRS 0x00000020u
+#define SHACF_AUTOSUGGEST_FORCE_ON 0x10000000u
+#define SHACF_AUTOAPPEND_FORCE_ON 0x40000000u
 DLL HRESULT WINAPI SHAutoComplete(HWND,DWORD);
 DLL DWORD WINAPI WNetConnectionDialog(HWND,DWORD);
 DLL DWORD WINAPI WNetDisconnectDialog(HWND,DWORD);
@@ -842,6 +845,13 @@ static void go_address(int slot,BOOL explicit_request){
     if(!GetWindowTextW(t->address,inputpath,PATH_CAP))return;
     if(explicit_request&&t->search_result&&!lstrcmpiW(inputpath,display_address(t))){search_leave(slot);return;}
     if(t->busy||navigation_depth||SendMessageW(t->address_box,CB_GETDROPPEDSTATE,0,0)){schedule_address(slot);t->address_explicit_pending=explicit_request;return;}
+    /* The Shell selects the suggested suffix. Do not browse to an
+       unaccepted completion when the address timer fires. */
+    if(!explicit_request&&GetFocus()==t->address){
+        DWORD start=0,end=0;
+        SendMessageW(t->address,EM_GETSEL,(WPARAM)&start,(LPARAM)&end);
+        if(start<end&&end==(DWORD)lstrlenW(inputpath))return;
+    }
     if(!explicit_request&&!lstrcmpW(inputpath,t->last_attempt))return;
     lstrcpynW(t->last_attempt,inputpath,PATH_CAP);
     DWORD n=ExpandEnvironmentStringsW(inputpath,t->expanded,PATH_CAP);
@@ -1064,8 +1074,9 @@ static BOOL init_pane(int slot){
     if(folder_button_icon)SendMessageW(t->new_folder_button,BM_SETIMAGE,IMAGE_ICON,(LPARAM)folder_button_icon);
     if(view_button_icons[5])SendMessageW(t->view_button,BM_SETIMAGE,IMAGE_ICON,(LPARAM)view_button_icons[5]);
     SendMessageW(t->address,EM_SETLIMITTEXT,PATH_CAP-1,0);
-    /* Shell filesystem auto-suggest can enumerate disconnected shares on the UI thread.
-       Keep debounced address navigation, without that independent enumerator. */
+    /* Attach once to each pane's edit child. Keep manual input if the Shell
+       cannot provide completion, and leave Tab for pane focus traversal. */
+    SHAutoComplete(t->address,SHACF_FILESYS_DIRS|SHACF_AUTOSUGGEST_FORCE_ON|SHACF_AUTOAPPEND_FORCE_ON);
     add_tip(t->back,tip_back);add_tip(t->forward,tip_forward);add_tip(t->up,tip_up);
     add_tip(t->new_folder_button,tip_new_folder);add_tip(t->view_button,tip_view);
     return 1;
