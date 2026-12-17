@@ -1392,6 +1392,18 @@ static LRESULT WINAPI host_proc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(m==WM_NOTIFY&&archive_list_notify(h,(NMHDR*)l))return 0;
     return DefWindowProcW(h,m,w,l);
 }
+static RECT last_bounds;
+static BOOL bounds_valid;
+static void capture_bounds(HWND h){
+    RECT r;
+    if(!(GetWindowLongW(h,-16)&0x21000000u)&&GetWindowRect(h,&r)&&r.right>r.left&&r.bottom>r.top){last_bounds=r;bounds_valid=1;}
+}
+static void restore_bounds(int *x,int *y,int *w,int *h){
+    RECT r;DWORD size=sizeof(r);
+    if(RegGetValueW(FAVORITE_HKCU,scroll_settings_key,L"WindowBounds",8u,NULL,&r,&size)==0&&size==sizeof(r)&&r.left>=-100000&&r.top>=-100000&&r.right<=100000&&r.bottom<=100000&&r.right>r.left&&r.bottom>r.top&&MonitorFromRect(&r,0)){
+        *x=r.left;*y=r.top;*w=r.right-r.left;*h=r.bottom-r.top;
+    }
+}
 static LRESULT WINAPI main_proc(HWND h,UINT m,WPARAM w,LPARAM l){
     switch(m){
     case WM_SETCURSOR:{
@@ -1416,7 +1428,8 @@ static LRESULT WINAPI main_proc(HWND h,UINT m,WPARAM w,LPARAM l){
         layout();status_message(ready);return 0;
     }
     case WM_GETMINMAXINFO:{MINMAXINFO *p=(MINMAXINFO*)l;p->ptMinTrackSize.x=740;p->ptMinTrackSize.y=360;return 0;}
-    case WM_SIZE:close_view_popup();if(w!=1)layout();return 0;
+    case 3: capture_bounds(h);return 0; /* WM_MOVE */
+    case WM_SIZE:if(w==0)capture_bounds(h);close_view_popup();if(w!=1)layout();return 0;
     case WM_ENTERMENULOOP:menu_loop=1;return 0;
     case WM_EXITMENULOOP:menu_loop=0;request_tree_sync();return 0;
     case WM_INITMENU:if((HMENU)w==menu_root)prepare_menu();break;
@@ -1477,7 +1490,7 @@ static LRESULT WINAPI main_proc(HWND h,UINT m,WPARAM w,LPARAM l){
         }
         if(code==0&&!mutating&&!menu_preparing&&!menu_command_running){sync_pane(GetFocus());command(id);return 0;}break;
     }
-    case WM_CLOSE:if(archive_updates_pending()||archive_ole_drag){set_status(active,L"Bitte laufenden Archivvorgang abschließen.");return 0;}if(!mutating&&!navigation_depth&&!menu_preparing&&!menu_command_running){cleanup();DestroyWindow(h);}return 0;
+    case WM_CLOSE:if(archive_updates_pending()||archive_ole_drag){set_status(active,L"Bitte laufenden Archivvorgang abschließen.");return 0;}if(!mutating&&!navigation_depth&&!menu_preparing&&!menu_command_running){capture_bounds(h);if(bounds_valid)RegSetKeyValueW(FAVORITE_HKCU,scroll_settings_key,L"WindowBounds",3u,&last_bounds,sizeof(last_bounds));cleanup();DestroyWindow(h);}return 0;
     case WM_DESTROY:cleanup();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,m,w,l);
@@ -1595,7 +1608,9 @@ static int run(void){
     if(!RegisterClassExW(&wc)){report_hr(L"Detailbereich konnte nicht registriert werden.",E_FAIL);OleUninitialize();return 1;}
     details_status_init();
     if(!register_view_popup()){details_status_release();report_hr(L"Ansichtsauswahl konnte nicht registriert werden.",E_FAIL);OleUninitialize();return 1;}
-    HWND h=CreateWindowExW(0,main_class,app_title,WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1000,700,NULL,NULL,instance,NULL);
+    int x=CW_USEDEFAULT,y=CW_USEDEFAULT,width=1000,height=700;
+    restore_bounds(&x,&y,&width,&height);
+    HWND h=CreateWindowExW(0,main_class,app_title,WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,x,y,width,height,NULL,NULL,instance,NULL);
     if(!h){mainwin=NULL;report_hr(L"Hauptfenster konnte nicht erstellt werden.",E_FAIL);OleUninitialize();return 1;}
     load_address_icons();history_icons_load();
     /* One initial dual tab, both views at the virtual Computer folder. */
