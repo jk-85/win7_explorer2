@@ -1548,6 +1548,14 @@ static BOOL handle_keys(MSG *msg){
     BOOL ctrlkey=GetKeyState(VK_CONTROL)<0,altkey=GetKeyState(VK_MENU)<0,shift=GetKeyState(VK_SHIFT)<0;
     if(!altkey&&!ctrlkey&&msg->wParam==0x2eu&&f==tree_host&&delete_selected_favorite())return 1;
     if(ctrlkey&&!altkey){
+        if(!shift&&msg->wParam=='V'&&valid(active)&&!archive_is_active(active)&&!is_edit(f)){
+            Pane *t=&tabs[active];
+            /* After going up, the child may be selected or the navigation button may still have focus. */
+            if(f==t->host||IsChild(t->host,f)||f==t->up||f==t->back||f==t->forward){
+                if(!t->pending_nav&&!t->busy)shell_verb(SVGIO_BACKGROUND,"paste");
+                return 1;
+            }
+        }
         if(!shift&&!is_edit(f)&&!archive_is_active(active)&&(msg->wParam=='Z'||msg->wParam=='Y'))return invoke_history(msg->wParam=='Y');
         if(msg->wParam==VK_TAB&&count){int p=position(active);switch_tab((p+count+(shift?-1:1))%count);return 1;}
         if(msg->wParam=='T'){add_tab();return 1;}
