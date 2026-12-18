@@ -62,7 +62,13 @@ static DWORD GetFileAttributesW(LPCWSTR p){assert(!lstrcmpiW(p,expected));attr_c
 static BOOL DeleteFileW(LPCWSTR p){assert(!lstrcmpiW(p,expected)&&attr_calls>=2&&answer==6);delete_calls++;return delete_ok;}
 static int MessageBoxW(HWND h,LPCWSTR message,LPCWSTR title,UINT flags){assert(h==mainwin&&*message&&*title);if(flags&4){assert(flags&0x100);confirmations++;return answer;}warnings++;return 1;}
 static HMENU CreatePopupMenu(void){menus++;return (HMENU)2;}
-static BOOL AppendMenuW(HMENU h,UINT flags,UINT_PTR id,LPCWSTR text){assert(h==(HMENU)2&&flags==0&&id==1&&!lstrcmpiW(text,L"&Löschen"));return 1;}
+static int rename_items;
+static BOOL AppendMenuW(HMENU h,UINT flags,UINT_PTR id,LPCWSTR text){
+    assert(h==(HMENU)2&&flags==0);
+    if(id==1)assert(!lstrcmpiW(text,L"&Löschen"));
+    else {assert(id==0x7102u&&!lstrcmpiW(text,L"&Umbenennen"));rename_items++;}
+    return 1;
+}
 static UINT TrackPopupMenu(HMENU h,UINT flags,int x,int y,int z,HWND owner,void *rect){assert(h==(HMENU)2&&flags==(TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON)&&x==30&&y==40&&!z&&owner==mainwin&&!rect);assert(navigation_depth==1);return choice;}
 static void DestroyMenu(HMENU h){assert(h==(HMENU)2);menus--;}
 static BOOL valid(int i){return i>=0&&i<4;}
@@ -77,6 +83,7 @@ static int lstrcmpW(LPCWSTR a,LPCWSTR b){while(*a&&*a==*b)a++,b++;return *a-*b;}
 #include "favorite_remove.inc"
 static FavoriteSource src(LPCWSTR filename,int kind,int priority){FavoriteSource s={0};lstrcpynW(s.filename,filename,260);s.kind=kind;s.priority=priority;return s;}
 static void reset(void){
+    rename_items=0;
     registry_fail=0;saved_defaults=registry_writes=0;saved_hidden[0]=0;favorite_hidden_defaults_session=0;
     closing=mutating=navigation_depth=menu_loop=menu_preparing=menu_command_running=0;active=1;
     choice=1;answer=6;confirmations=warnings=delete_calls=attr_calls=tree_refresh=tree_sync=counts=menus=0;
@@ -101,7 +108,11 @@ int main(void){
     assert(favorite_build_source_path(favorite_removal_path,PATH_CAP,L"C:\\Links\\",L"A.lnk"));assert(!lstrcmpiW(favorite_removal_path,L"C:\\Links\\A.lnk"));
     assert(!favorite_build_source_path(favorite_removal_path,4,L"C:\\Links",L"A.lnk"));
     reset();run_favorite_context(link,(POINT){30,40});assert(delete_calls==1&&confirmations==1&&!warnings&&!registry_writes&&tree_refresh==1&&tree_sync==1&&counts==1&&refreshes[0]==1&&!refreshes[1]&&!refreshes[2]&&!menus&&!navigation_depth&&!menu_command_running);
-    reset();choice=0;run_favorite_context(link,(POINT){30,40});assert(!delete_calls&&!confirmations&&!tree_refresh&&!menus);
+    reset();choice=0;assert(!run_favorite_context(link,(POINT){30,40}));assert(!delete_calls&&!confirmations&&!tree_refresh&&!menus);
+    reset();choice=TREE_RENAME_COMMAND;assert(run_favorite_context(link,(POINT){30,40}));
+    assert(rename_items==1&&!delete_calls&&!confirmations&&!navigation_depth&&!menus);
+    reset();choice=TREE_RENAME_COMMAND;assert(!run_favorite_context(recent,(POINT){30,40}));
+    assert(!rename_items&&!delete_calls&&!confirmations&&!navigation_depth&&!menus);
     reset();answer=7;run_favorite_context(link,(POINT){30,40});assert(!delete_calls&&confirmations==1&&!warnings&&!tree_refresh);
     reset();attrs=FAVORITE_ATTR_DIRECTORY;assert(!remove_favorite(&link)&&!delete_calls&&!confirmations&&warnings==1);
     reset();attrs=FAVORITE_ATTR_REPARSE;assert(!remove_favorite(&link)&&!delete_calls&&!confirmations&&warnings==1);
