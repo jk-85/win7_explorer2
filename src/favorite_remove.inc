@@ -5,6 +5,8 @@
 #define FAVORITE_MB_DEFBUTTON2 0x100u
 #define FAVORITE_IDYES 6
 #define FAVORITE_DELETE_LABEL L"&Löschen"
+#define TREE_RENAME_COMMAND 0x7102u
+#define TREE_RENAME_LABEL UI(L"&Umbenennen",L"Rena&me")
 static WCHAR favorite_removal_path[PATH_CAP];
 static BOOL confirm_favorite_removal(LPCWSTR message){
     return MessageBoxW(mainwin,ui_text(message),ui_text(L"Favorit entfernen"),FAVORITE_MB_YESNO|FAVORITE_MB_ICONQUESTION|FAVORITE_MB_DEFBUTTON2)==FAVORITE_IDYES;
@@ -39,18 +41,24 @@ static void finish_favorite_removal(const FavoriteSource *source){
     if(valid(active)){int root=root_of(active);for(int i=root;i<=root+1;i++)if(valid(i)&&tabs[i].favorite_view)refresh_pane(i);}
     request_favorite_refresh();request_tree_sync();update_item_counts();
 }
-static void run_favorite_context(FavoriteSource source,POINT point){
-    if(closing||mutating||navigation_depth||menu_loop||menu_preparing||menu_command_running||!valid(active))return;
-    if(source.kind!=FAVORITE_SHORTCUT&&!favorite_can_hide(&source))return;
+/* An unavailable target still has a local shortcut. Return a rename request
+   to the tree after closing the popup and releasing the navigation guard. */
+static BOOL run_favorite_context(FavoriteSource source,POINT point){
+    if(closing||mutating||navigation_depth||menu_loop||menu_preparing||menu_command_running||!valid(active))return 0;
+    if(source.kind!=FAVORITE_SHORTCUT&&!favorite_can_hide(&source))return 0;
     navigation_depth++;
-    HMENU popup=CreatePopupMenu();BOOL removed=0;
+    HMENU popup=CreatePopupMenu();BOOL removed=0,rename=0;
     if(popup){
         if(AppendMenuW(popup,MF_STRING,1,ui_text(FAVORITE_DELETE_LABEL))){
+            BOOL editable=source.kind!=FAVORITE_SYNTHETIC&&favorite_safe_filename(source.filename);
+            if(editable)AppendMenuW(popup,MF_STRING,TREE_RENAME_COMMAND,TREE_RENAME_LABEL);
             UINT choice=TrackPopupMenu(popup,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,point.x,point.y,0,mainwin,NULL);
+            rename=editable&&choice==TREE_RENAME_COMMAND;
             if(choice==1&&!closing){menu_command_running=1;removed=remove_favorite(&source);menu_command_running=0;}
         }
         DestroyMenu(popup);
     }
     navigation_depth--;
     if(removed)finish_favorite_removal(&source);
+    return rename;
 }
