@@ -1417,6 +1417,24 @@ static void restore_bounds(int *x,int *y,int *w,int *h){
 }
 static LRESULT WINAPI main_proc(HWND h,UINT m,WPARAM w,LPARAM l){
     switch(m){
+    case WM_ACTIVATE:{
+        /* Keep the native list's selection and keyboard position across an
+           external viewer. A click on a different control takes precedence. */
+        static HWND file_focus;
+        if((w&0xffffu)==0){ /* WA_INACTIVE */
+            HWND f=GetFocus();
+            file_focus=valid(active)&&f&&IsChild(tabs[active].host,f)&&!is_edit(f)?f:NULL;
+            break;
+        }
+        HWND f=file_focus;file_focus=NULL;
+        if(w!=1u||!f||closing||mutating)break; /* Only WA_ACTIVE, not minimized. */
+        LRESULT result=DefWindowProcW(h,m,w,l);
+        if(GetFocus()==h&&IsWindowEnabled(h)){
+            HWND view=pane_view_window(active);
+            if(view&&f==view)focus_file_pane(active);
+            else if(view&&IsChild(view,f)&&IsWindowVisible(f)&&IsWindowEnabled(f))SetFocus(f);
+        }
+        return result;}
     case WM_SETCURSOR:{
         /* Default child controls consult their parent before setting the
            cursor. The queue filter handles controls with custom cursors. */
