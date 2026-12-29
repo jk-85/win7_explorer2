@@ -87,7 +87,7 @@ static DWORD GetFileAttributesW(LPCWSTR path){
 static HRESULT SHGetNameFromIDList(PIDL p,DWORD flags,LPWSTR *out){
     if(flags==SIGDN_FILESYSPATH){LPCWSTR name=filesystem_path(id(p));*out=NULL;if(!name)return E_FAIL;int n=lstrlenW(name)+1;*out=malloc(n*sizeof(WCHAR));lstrcpynW(*out,name,n);return S_OK;}
     Item *i=entry(id(p));assert(i);LPCWSTR name=flags==SIGDN_DESKTOPABSOLUTEPARSING?(id(p)==100?L"ComputerCanonical":id(p)==120?(control_lookup_fails?L"::{21EC2020-3AEA-1069-A2DD-08002B30309D}":L"unknown canonical identity"):id(p)==121?L"shell:::{26ee0668-a00a-44d7-9371-beb064c98683}":id(p)==122?L"::{21EC2020-3AEA-1069-A2DD-08002B30309D}":L"other"):i->name;*out=NULL;if(!name)return E_FAIL;int n=lstrlenW(name)+1;*out=malloc(n*sizeof(WCHAR));lstrcpynW(*out,name,n);return S_OK;}
-typedef struct NavNode {PIDL pidl,relative;int kind;BOOL loaded,load_failed,computer_root,portable_branch;AsyncJob *load_job,*icon_job;int favorite_rank;WCHAR label[260];LPWSTR archive_path;HANDLE archive_root;} NavNode;
+typedef struct NavNode {PIDL pidl,relative;int kind;BOOL loaded,load_failed,computer_root,portable_branch;DWORD shell_actions;AsyncJob *load_job,*icon_job;int favorite_rank;WCHAR label[260];LPWSTR archive_path;HANDLE archive_root;} NavNode;
 typedef struct {HANDLE hItem;UINT mask;int cChildren;LPWSTR pszText;int iImage,iSelectedImage;} FAV_TVITEMW;
 typedef struct {HANDLE parent;int (*compare)(LPARAM,LPARAM,LPARAM);LPARAM param;} NAV_SORT;
 static NavNode parent,desktop,favorite;
@@ -117,6 +117,8 @@ static HRESULT resolve_tree_link(PIDL *p){(void)p;return E_FAIL;}
 static BOOL win10_compat;
 #define KNOWN_DESKTOP 1
 static HRESULT win10_known_folder_target(int kind,PIDL *p){(void)kind;*p=NULL;return E_FAIL;}
+static int deleted_id;
+static void follow_tree_delete(PIDL gone,PIDL folder_id){assert(id(folder_id)==181);deleted_id=id(gone);}
 #include "async_tree.inc"
 static void set_items(const Item *items,int n){memcpy(entries,items,n*sizeof(Item));entry_count=n;fail_after=-1;enum_fails=0;}
 static void run(HANDLE h,BOOL refresh){NavNode *n=h;assert(queue_tree_request(h,!refresh,refresh));AsyncJob *j=n->load_job;j->work(j);j->finish(j);j->dispose(j);assert(!n->load_job&&!tree_syncing&&!navigation_depth);}
@@ -124,7 +126,8 @@ static NavNode *child(int i){assert(i<children_count);return children[i];}
 int main(void){
     assert(tree_enum_flags(0,0)==0x1020&&tree_enum_flags(1,0)==0x60&&tree_enum_flags(0,1)==0x60);
     /* Desktop identifies the Computer root by PIDL, not localized label. */
-    desktop.kind=NODE_SHELL;desktop.pidl=pidl(0);Item desk[]={{100,SFGAO_FOLDER,0,1,L"Dieser PC"},{110,SFGAO_FOLDER|SFGAO_HASSUBFOLDER,0,1,L"Ordner"}};set_items(desk,2);run(desktop_root,0);assert(flags_seen==0x60&&children_count==2&&computer_node==children[0]&&child(0)->computer_root&&!child(1)->computer_root);
+    desktop.kind=NODE_SHELL;desktop.pidl=pidl(0);Item desk[]={{100,SFGAO_FOLDER|SFGAO_HASPROPSHEET,0,1,L"Dieser PC"},{110,SFGAO_FOLDER|SFGAO_HASSUBFOLDER|ITEM_ACTIONS,0,1,L"Ordner"}};set_items(desk,2);run(desktop_root,0);assert(flags_seen==0x60&&children_count==2&&computer_node==children[0]&&child(0)->computer_root&&!child(1)->computer_root);
+    assert(child(0)->shell_actions==SFGAO_HASPROPSHEET&&child(1)->shell_actions==ITEM_ACTIONS);
     /* The navigation-only filter accepts known PIDL and both canonical CLSIDs,
        regardless of display language. Real folders with identical names stay. */
     while(children_count)delete_at(0);
@@ -151,6 +154,13 @@ int main(void){
     Item storage[]={{210,SFGAO_FOLDER,0,1,L"DCIM"},{310,PORTABLE_STREAM,0,0,L"IMG.JPG"},{320,0,1,0,L"bad.jpg"},{230,0,1,1,L"Storage"}};set_items(storage,4);run(&portable,0);assert(flags_seen==0x60&&children_count==2&&id(child(0)->pidl)==210&&id(child(1)->pidl)==230);
     while(children_count)delete_at(0);
     NavNode ordinary={0};ordinary.kind=NODE_SHELL;ordinary.pidl=pidl(181);set_items(storage,4);run(&ordinary,0);assert(flags_seen==0x1020&&children_count==1&&id(child(0)->pidl)==210&&!child(0)->portable_branch);
+    /* Shell Delete can also return success on cancellation. Follow only a missing row. */
+    for(int gone=0;gone<=1;gone++){
+        if(gone)entry_count=0;
+        assert(queue_tree_request(&ordinary,0,1));AsyncJob *job=ordinary.load_job;
+        ((TreeRequest*)job)->deleted_item=child(0);job->work(job);job->finish(job);job->dispose(job);
+        assert(deleted_id==(gone?210:0)&&children_count==1-gone);
+    }
     while(children_count)delete_at(0);
     /* Real filesystem enumeration shows only normal archives and Shell containers.
        Display labels intentionally omit extensions on ordinary .7z files. */

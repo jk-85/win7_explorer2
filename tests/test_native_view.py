@@ -11,8 +11,9 @@ for forbidden in ('parent_row', 'parent_presentation', 'WM_APP_PARENT_', 'parent
                   'clone_count_selected', 'clone_folder_view', 'Windows-Ordneransicht verwenden'):
     assert forbidden not in production, forbidden
 assert 'CoCreateInstance(&CLSID_ExplorerBrowser' in source
-assert 'create_browser(root,initial_path,&FOLDERID_Computer)' in source
-assert 'create_browser(root+1,initial_path,&FOLDERID_Computer)' in source
+assert 'initial_path' not in source
+assert 'create_browser(root,&FOLDERID_Computer)' in source
+assert 'create_browser(root+1,&FOLDERID_Computer)' in source
 assert 'GetCurrentView(tabs[active].browser,&IID_IShellView' in source
 assert 'if(!altkey&&!ctrlkey&&msg->wParam==VK_F6)' in source
 assert 'focus_file_pane(other_file_pane(active))' in source

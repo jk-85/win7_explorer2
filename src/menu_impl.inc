@@ -60,7 +60,7 @@ static HWND menu_focus;
 typedef struct { UINT id; UINT native_id; BOOL selected; } MenuBinding;
 /* Exact MUI IDs for shell commands which may exist in a live native menu. */
 static MenuBinding bindings[]={
- {ID_OPEN,0,1},{28688,0,1},{28689,0,1},{28690,0,1},{28691,0,1},
+ {ID_OPEN,0,1},{28688,0,1},{28689,0,1},{28691,0,1},
  {28696,0,1},{28697,0,1},{28702,0,1},{28703,0,1},
  {28698,0,0},{28700,0,0},{28699,0,0},{28704,0,0},
  {28727,0,0},{28785,0,0},{28788,0,0},{28755,0,0},{28756,0,0}
@@ -170,7 +170,7 @@ static void clear_native_menus(void){
         if(swap_popup(s,s->fallback,MFS_DISABLED)){DestroyMenu(s->attached);s->attached=NULL;}else restored=0;
     }
     if(!restored)return; /* retain native owner-draw state if detachment failed */
-    native_free(&bg_menu);native_free(&sel_menu);menu_slot=-1;menu_focus=NULL;details_native_id=customize_native_id=0;
+    native_free(&bg_menu);native_free(&sel_menu);menu_slot=-1;menu_focus=NULL;menu_tree_item=NULL;details_native_id=customize_native_id=0;
     for(UINT i=0;i<sizeof(bindings)/sizeof(bindings[0]);i++)bindings[i].native_id=0;
 }
 static void attach_native_popup(PopupSlot *s,LPCWSTR label){
@@ -183,6 +183,7 @@ static void attach_native_popup(PopupSlot *s,LPCWSTR label){
 static FolderView2 *current_folder_view2(void){
     FolderView2 *f=NULL;if(valid(active)&&!tabs[active].archive&&tabs[active].browser)tabs[active].browser->v->GetCurrentView(tabs[active].browser,&IID_IFolderView2,(void**)&f);return f;
 }
+#include "rename.inc"
 static void invert_selection(void){
     FolderView2 *f=current_folder_view2();if(!f)return;FolderView *base=(FolderView*)f;int count_items=0;
     if(!FAILED(f->v->base.ItemCount(base,SVGIO_ALLVIEW,&count_items)))for(int i=0;i<count_items;i++){
@@ -225,6 +226,7 @@ static void update_language_menu_checks(void);
 static void prepare_menu(void){
     if(menu_preparing||menu_command_running||closing)return;
     menu_preparing=1;clear_native_menus();if(hidden_view_count||bg_menu.cm||sel_menu.cm){menu_preparing=0;return;}menu_focus=GetFocus();sync_pane(menu_focus);menu_slot=active;
+    if(menu_focus==tree_host)menu_tree_item=tree_next(NULL,TVGN_CARET);
     BOOL has_view=valid(active)&&!tabs[active].archive&&tabs[active].browser&&!tabs[active].busy;
     BOOL text_edit=has_view&&is_edit(menu_focus);int selection=0;UINT mode=0;int size=0;BOOL has_view2=0,has_folder_view=0;
     if(has_view){
@@ -235,8 +237,13 @@ static void prepare_menu(void){
     /* Resolve ordinary native commands by original localized captions.
        History is an exception: prefer dispatch to the real desktop view. */
     BOOL desktop_history_ready=has_view&&desktop_history_view()!=NULL;
+    DWORD actions=selection_actions(menu_focus,selection);
     for(UINT i=0;i<sizeof(bindings)/sizeof(bindings[0]);i++){
         MenuBinding *b=&bindings[i];NativeMenu *m=b->selected?&sel_menu:&bg_menu;HMENU p;UINT pos;WCHAR text[256];MENUITEMINFOW original,found;BOOL enabled=0,checked=0;
+        DWORD flag=b->id==28689?SFGAO_CANDELETE:b->id==28691?SFGAO_HASPROPSHEET:0;
+        if(flag&&menu_focus==tree_host){
+            menu_state(b->id,(actions&flag)!=0,0);continue;
+        }
         if(b->id==28699||b->id==28704){
             /* The frame's Edit > Undo/Redo is Windows file history even
                when the address edit retained focus. Text Ctrl+Z is separate. */
@@ -244,7 +251,7 @@ static void prepare_menu(void){
             menu_state(b->id,has_view&&(desktop_history_ready||b->native_id!=0),0);continue;
         }
         if(m->root&&find_menu_id(menu_root,b->id,&p,&pos,NULL)&&read_menu_item(p,pos,&original,text,256)&&find_menu_label(m->root,b->id==ID_OPEN?L"Öffnen":text,0,1,NULL,NULL,&found)&&native_valid(m,found.wID)){
-            b->native_id=found.wID;enabled=!(found.fState&MFS_DISABLED);checked=(found.fState&MFS_CHECKED)!=0;
+            b->native_id=found.wID;enabled=!(found.fState&MFS_DISABLED)||(actions&flag);checked=(found.fState&MFS_CHECKED)!=0;
         }
         /* Standard canonical verbs remain available for selection actions even
            when shell extensions provide a different localized caption. */
@@ -252,7 +259,8 @@ static void prepare_menu(void){
         if(text_edit&&(b->id==28696||b->id==28697||b->id==28698||b->id==28699))enabled=1;
         menu_state(b->id,enabled,checked);
     }
-    if(archive_is_active(active))menu_state(28691,!tabs[active].pending_archive&&archive_selected_count(tabs[active].archive)>0,0);
+    menu_state(28690,(actions&SFGAO_CANRENAME)!=0,0);
+    if(menu_focus!=tree_host&&archive_is_active(active))menu_state(28691,!tabs[active].pending_archive&&archive_selected_count(tabs[active].archive)>0,0);
     /* The German caption differs between the frame and context menu.
        Resolve explicit commands before transferring the native submenus. */
     details_native_id=native_command_label(&bg_menu,bg_menu.root,L"Details auswählen",1);
@@ -395,7 +403,6 @@ static BOOL original_menu_command(UINT id){
     case 40993:SendMessageW(mainwin,WM_CLOSE,0,0);break;
     case 28688:shell_verb(SVGIO_SELECTION,"link");break;
     case 28689:shell_verb(SVGIO_SELECTION,"delete");break;
-    case 28690:shell_verb(SVGIO_SELECTION,"rename");break;
     case 28691:shell_verb(SVGIO_SELECTION,"properties");break;
     case 28696:shell_verb(SVGIO_SELECTION,"cut");break;
     case 28697:shell_verb(SVGIO_SELECTION,"copy");break;

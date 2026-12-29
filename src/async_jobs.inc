@@ -46,6 +46,8 @@ static void async_poll(void){
     AsyncJob **link=&async_head,*previous=NULL;
     while(*link){
         AsyncJob *j=*link;BOOL complete=0;
+        /* An enumeration can replace the row containing the native editor. */
+        if(tree_edit_item&&j->lane==ASYNC_TREE&&!j->cancelled){previous=j;link=&j->next;continue;}
         if(j->thread){
             if(WaitForSingleObject(j->thread,0)==0){CloseHandle(j->thread);j->thread=NULL;async_running[j->lane]--;complete=1;}
         }else if(j->cancelled)complete=1;

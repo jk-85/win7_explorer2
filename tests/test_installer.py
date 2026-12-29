@@ -33,8 +33,10 @@ for macro in ('MUI_ICON', 'MUI_PAGE_LICENSE'):
 assert 'if not exist "bin\\Explorer2.exe"' in cmd
 assert 'if not exist "bin\\Explorer2-Setup-x64.exe"' in cmd
 assert '"scripts\\build-windows.py"' in (root / 'build-windows.cmd').read_text()
-assert 'RequestExecutionLevel user' in nsi and 'SetShellVarContext current' in nsi
-assert 'InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"' in nsi
+assert r'InstallDir "$PROGRAMFILES64\Explorer2"' in nsi
+assert 'RequestExecutionLevel admin' in nsi and 'SetShellVarContext all' in nsi
+assert 'HKCU "${UNINSTALL_KEY}"' not in nsi
+assert 'InstallDirRegKey HKLM "${UNINSTALL_KEY}" "InstallLocation"' in nsi
 assert '${RunningX64}' in nsi and '${AtLeastWin7}' in nsi and '${AtLeastServicePack} 1' in nsi
 assert 'RMDir /r' not in nsi and 'DeleteRegKey HKCU "Software\\Explorer2"' not in nsi
 assert 'WriteUninstaller "$INSTDIR\\Uninstall.exe"' in nsi
@@ -46,7 +48,7 @@ assert '/VERSION' not in cmd and not re.search(r'^\s*(?:if .*? )?for /f\b', cmd,
 assert '%%~$PATH:I' in cmd
 assert 'pushd "%~dp0"' in cmd and '"%MAKENSIS%" /V3 "installer\\Explorer2.nsi"' in cmd
 assert 'if errorlevel 1 goto failed_compile' in cmd and 'exit /b 1' in cmd
-print(f'Installer static contract: {len(files)} payload files present, explicit uninstall, user scope, version and output checks passed.')
+print(f'Installer static contract: {len(files)} payload files present, explicit uninstall, machine scope, version and output checks passed.')
 
 # Build recipes must agree on all imported DLLs, API names and target options.
 win = runpy.run_path(str(root / 'scripts/build-windows.py'))

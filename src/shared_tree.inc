@@ -3,6 +3,7 @@
 #define WM_APP_TREE_SYNC 0x8003
 #define WM_APP_TREE_NAV  0x8004
 #define WM_APP_TREE_CONTEXT 0x8006
+#define WM_APP_TREE_RENAME 0x8008
 #define SICHINT_CANONICAL 0x10000000u
 #define SHCONTF_FOLDERS 0x20u
 #define SFGAO_LINK 0x00010000u
@@ -17,6 +18,14 @@ DLL BOOL WINAPI ILIsEqual(PIDL,PIDL);
 DLL BOOL WINAPI ILIsParent(PIDL,PIDL,BOOL);
 static const GUID BHID_LinkTargetItem={0x3981e228,0xf559,0x11d3,{0x8e,0x3a,0x00,0xc0,0x4f,0x68,0x37,0xd5}};
 #include "ordered_favorites.inc"
+#define TVS_EDITLABELS 0x0008u
+#define TVM_EDITLABELW 0x1141u
+#define TVN_BEGINLABELEDITW ((UINT)-459)
+#define TVN_ENDLABELEDITW ((UINT)-460)
+typedef struct {NMHDR hdr;FAV_TVITEMW item;} TreeLabelInfo;
+_Static_assert(sizeof(TreeLabelInfo)==80,"NMTVDISPINFOW ABI");
+static LRESULT tree_rename_notify(UINT,FAV_TVITEMW*);
+static void reset_tree_rename(void);
 #define TVM_SETITEMW 0x113f
 #define TVM_ENSUREVISIBLE 0x1114
 #define TVM_SORTCHILDRENCB 0x1115
@@ -78,7 +87,7 @@ DLL int WINAPI ImageList_ReplaceIcon(HANDLE,int,HICON);
 DLL BOOL WINAPI ImageList_Destroy(HANDLE);
 DLL HICON WINAPI ImageList_GetIcon(HANDLE,int,UINT);
 DLL BOOL WINAPI DestroyIcon(HICON);
-typedef struct NavNode {PIDL pidl,relative,favorite_target;int kind;BOOL loaded,load_failed,computer_root,portable_branch;AsyncJob *load_job,*icon_job,*target_job;int favorite_rank;WCHAR label[260];FavoriteSource source;LPWSTR archive_path;HANDLE archive_root;ArcEntry *archive_entries;} NavNode;
+typedef struct NavNode {PIDL pidl,relative,favorite_target;int kind;BOOL loaded,load_failed,computer_root,portable_branch;DWORD shell_actions;AsyncJob *load_job,*icon_job,*target_job;int favorite_rank;WCHAR label[260];FavoriteSource source;LPWSTR archive_path;HANDLE archive_root;ArcEntry *archive_entries;} NavNode;
 typedef struct {HANDLE parent;int (WINAPI *compare)(LPARAM,LPARAM,LPARAM);LPARAM param;} NAV_SORT;
 _Static_assert(sizeof(NAV_SORT)==24,"TVSORTCB ABI");
 static HWND tree_host; /* tree_host is the sole navigation TreeView */
@@ -92,7 +101,7 @@ static int favorites_star=-1,tree_generic_icon=-1;
 static BOOL tree_sync_posted,tree_nav_posted,tree_syncing,favorites_refresh_posted;
 static PIDL tree_pending,favorite_selected_target,tree_context_pidl;
 static LPWSTR tree_pending_archive,tree_pending_archive_folder;
-static HANDLE tree_pending_favorite,favorite_selected_node,tree_context_node;
+static HANDLE tree_pending_favorite,favorite_selected_node,tree_context_node,menu_tree_item;
 static POINT tree_context_point;
 static FavoriteSource tree_context_favorite;
 static BOOL tree_context_is_favorite;
@@ -130,7 +139,7 @@ static void load_star(void){
 #include "favorite_text.inc"
 static HANDLE insert_node(HANDLE parent,HANDLE after,PIDL pidl,PIDL relative,LPCWSTR label,int kind,BOOL expandable){
     NavNode *n=CoTaskMemAlloc(sizeof(*n));if(!n){if(pidl)CoTaskMemFree(pidl);if(relative)CoTaskMemFree(relative);return NULL;}
-    n->pidl=pidl;n->relative=relative;n->kind=kind;n->loaded=kind!=NODE_SHELL&&kind!=NODE_ARCHIVE&&kind!=NODE_ARCHIVE_FOLDER;n->archive_path=NULL;n->archive_root=NULL;n->archive_entries=NULL;n->load_failed=0;n->computer_root=n->portable_branch=0;n->load_job=n->icon_job=n->target_job=NULL;n->favorite_target=NULL;n->favorite_rank=0;n->source=(FavoriteSource){0};n->source.priority=-1;lstrcpynW(n->label,label,260);
+    n->pidl=pidl;n->relative=relative;n->kind=kind;n->loaded=kind!=NODE_SHELL&&kind!=NODE_ARCHIVE&&kind!=NODE_ARCHIVE_FOLDER;n->archive_path=NULL;n->archive_root=NULL;n->archive_entries=NULL;n->load_failed=0;n->computer_root=n->portable_branch=0;n->shell_actions=0;n->load_job=n->icon_job=n->target_job=NULL;n->favorite_target=NULL;n->favorite_rank=0;n->source=(FavoriteSource){0};n->source.priority=-1;lstrcpynW(n->label,label,260);
     FAV_TVINSERTSTRUCTW ins={0};ins.hParent=parent;ins.hInsertAfter=after;
     ins.item.mask=TVIF_TEXT|TVIF_PARAM|TVIF_CHILDREN;ins.item.pszText=(LPWSTR)tree_display_label(n->kind,n->source.priority,n->label);ins.item.lParam=(LPARAM)n;ins.item.cChildren=expandable?1:0;
     int icon=kind==NODE_FAVORITES&&favorites_star>=0?favorites_star:tree_generic_icon;
@@ -166,6 +175,7 @@ static HRESULT bind_folder(PIDL pidl,NavFolder **out){
     if(!*(const unsigned short*)pidl){*out=desktop;return S_OK;}
     hr=desktop->v->BindToObject(desktop,pidl,NULL,&IID_NavFolder,(void**)out);desktop->v->Release(desktop);return hr;
 }
+static void follow_tree_delete(PIDL,PIDL);
 /* Expand only requested branches. No folder enumeration is done for Favorites
    shortcuts; those are navigated through their Shell targets instead. */
 #include "async_tree.inc"
@@ -258,7 +268,7 @@ static void favorite_refresh(void){
 static HRESULT init_shared_tree(void){
     /* Exactly one HWND of class SysTreeView32 for the complete sidebar.
        TVS_SHOWSELALWAYS (0x0020) keeps the selection visible during popups. */
-    tree_host=CreateWindowExW(0,L"SysTreeView32",L"",WS_CHILD|WS_CLIPSIBLINGS|WS_TABSTOP|0x0001u|0x0004u|0x0020u|0x1000u,0,0,1,1,mainwin,NULL,instance,NULL);
+    tree_host=CreateWindowExW(0,L"SysTreeView32",L"",WS_CHILD|WS_CLIPSIBLINGS|WS_TABSTOP|0x0001u|0x0004u|0x0020u|0x1000u|TVS_EDITLABELS,0,0,1,1,mainwin,NULL,instance,NULL);
     if(!tree_host)return E_FAIL;
     tree_top_scroll=CreateWindowExW(0,L"SCROLLBAR",L"",WS_CHILD|WS_CLIPSIBLINGS|WS_TABSTOP,0,0,1,1,mainwin,NULL,instance,NULL);
     if(!tree_top_scroll||!SetWindowSubclass(tree_host,navigation_tree_proc,1,0))return E_FAIL;
@@ -287,7 +297,7 @@ static HANDLE find_descendant(HANDLE parent,PIDL target,int depth){
     return ancestor?find_descendant(ancestor,target,depth+1):NULL;
 }
 static void sync_tree_now(void){
-    tree_sync_posted=0;if(tree_viewport_hold||!tree_host||closing||mutating||tree_syncing||tree_pending||tree_pending_archive||navigation_depth||menu_loop||menu_command_running||menu_preparing)return;
+    tree_sync_posted=0;if(tree_viewport_hold||tree_edit_item||!tree_host||closing||mutating||tree_syncing||tree_pending||tree_pending_archive||navigation_depth||menu_loop||menu_command_running||menu_preparing)return;
     if(!valid(active)||tabs[active].busy)return;
     tree_syncing=1;navigation_depth++;HWND focus=GetFocus();PIDL pidl=tabs[active].search_result&&tabs[active].search_scope?tabs[active].search_scope:tabs[active].location;HANDLE h=NULL;
     if(archive_is_active(active))h=archive_tree_selection(active);
@@ -350,12 +360,14 @@ static void run_tree_navigation(void){
     }
     CoTaskMemFree(pidl);
 }
-static HANDLE tree_hit(void){
-    FAV_TVHITTESTINFO hit={0};if(!GetCursorPos(&hit.pt)||!ScreenToClient(tree_host,&hit.pt))return NULL;
-    SendMessageW(tree_host,TVM_HITTEST,0,(LPARAM)&hit);return (hit.flags&0x46u)?hit.hItem:NULL;
+static HANDLE tree_hit(POINT pt,BOOL context){
+    FAV_TVHITTESTINFO hit={0};hit.pt=pt;if(!ScreenToClient(tree_host,&hit.pt))return NULL;
+    SendMessageW(tree_host,TVM_HITTEST,0,(LPARAM)&hit);
+    /* Right-click also covers the part of a full row beyond its label. */
+    return (hit.flags&(context?0x66u:0x46u))?hit.hItem:NULL;
 }
 static void queue_tree_context(HANDLE h,POINT pt){
-    NavNode *n=tree_node(h);if(!n||(n->kind!=NODE_FAVORITE_LINK&&(n->kind!=NODE_SHELL||!n->pidl))||closing||mutating||navigation_depth||menu_loop||menu_preparing||menu_command_running||!valid(active))return;
+    NavNode *n=tree_node(h);if(!n||(n->kind!=NODE_FAVORITE_LINK&&((n->kind!=NODE_SHELL&&n->kind!=NODE_ARCHIVE)||!n->pidl))||closing||mutating||navigation_depth||menu_loop||menu_preparing||menu_command_running||!valid(active))return;
     if(tree_context_pidl)CoTaskMemFree(tree_context_pidl);tree_context_pidl=NULL;tree_context_node=h;tree_context_point=pt;
     tree_context_is_favorite=n->kind==NODE_FAVORITE_LINK;
     if(tree_context_is_favorite){
@@ -371,11 +383,15 @@ static void queue_tree_context(HANDLE h,POINT pt){
     }
 }
 static LRESULT tree_notify(NMHDR *hdr){
+    if(hdr->code==TVN_BEGINLABELEDITW||hdr->code==TVN_ENDLABELEDITW)
+        return tree_rename_notify(hdr->code,&((TreeLabelInfo*)hdr)->item);
     if(hdr->code==TVN_DELETEITEMW){FAV_NMTREEVIEWW *event=(FAV_NMTREEVIEWW*)hdr;
+        if(tree_edit_item==event->itemOld.hItem)reset_tree_rename();
         if(computer_node==event->itemOld.hItem)computer_node=NULL;
         if(favorite_selected_node==event->itemOld.hItem)forget_favorite_selection();
         if(tree_pending_favorite==event->itemOld.hItem)tree_pending_favorite=NULL;
         if(tree_context_node==event->itemOld.hItem)tree_context_node=NULL;
+        if(menu_tree_item==event->itemOld.hItem)menu_tree_item=NULL;
         free_nav_node((NavNode*)event->itemOld.lParam);return 0;
     }
     if(closing)return 0;
@@ -390,11 +406,17 @@ static LRESULT tree_notify(NMHDR *hdr){
     if(hdr->code==TVN_SELCHANGEDW){FAV_NMTREEVIEWW *event=(FAV_NMTREEVIEWW*)hdr;
         if(GetFocus()==tree_host&&event->action&&GetKeyState(2)>=0)tree_queue_node(event->itemNew.hItem);
     }else if(hdr->code==NM_RETURN){if(GetFocus()==tree_host)tree_queue_node(tree_next(NULL,TVGN_CARET));}
-    else if(hdr->code==NM_CLICK){tree_queue_node(tree_hit());}
-    else if(hdr->code==NM_RCLICK){POINT pt;if(GetCursorPos(&pt))queue_tree_context(tree_hit(),pt);}
+    else if(hdr->code==NM_CLICK){POINT pt;if(GetCursorPos(&pt))tree_queue_node(tree_hit(pt,0));}
+    else if(hdr->code==NM_RCLICK){
+        POINT pt;if(GetCursorPos(&pt)){
+            HANDLE h=tree_hit(pt,1);
+            if(h){queue_tree_context(h,pt);return 1;}
+        }
+    }
     return 0;
 }
 static void release_shared_tree(void){
+    reset_tree_rename();
     cancel_favorite_drag();revoke_tree_drop();if(favorites_job){async_cancel(favorites_job);favorites_job=NULL;}
     if(tree_top_scroll){DestroyWindow(tree_top_scroll);tree_top_scroll=NULL;}
     cancel_tree_navigation();forget_favorite_selection();tree_syncing=1;

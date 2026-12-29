@@ -17,6 +17,7 @@ static int init_fail,thread_fail,waits,closed,cancels,initialized,uninitialized;
 static HRESULT OleInitialize(void *p){assert(!p);initialized++;return init_fail?-1:0;}
 static void OleUninitialize(void){uninitialized++;}
 static int archive_ole_drag;
+static HANDLE tree_edit_item;
 #include "async_jobs.inc"
 typedef struct {DWORD (*run)(void*);void *arg;int done;} MockThread;
 void *CoTaskMemAlloc(UINT_PTR n){return malloc(n);}
@@ -42,7 +43,10 @@ int main(void){
     assert(async_running[ASYNC_METADATA]==2);
     async_cancel(&j[0][0].job);async_cancel(&j[0][0].job);assert(cancels==1);async_cancel(&j[0][11].job);
     async_poll();assert(!j[0][0].disposes&&j[0][11].disposes==1&&!j[0][11].finishes);
-    complete(&j[0][0]);complete(&j[1][0]);complete(&j[2][0]);async_poll();
+    complete(&j[0][0]);complete(&j[1][0]);complete(&j[2][0]);
+    tree_edit_item=&j[1][0];async_poll();
+    assert(!j[1][0].finishes&&!j[1][0].disposes&&j[2][0].finishes==1);
+    tree_edit_item=NULL;async_poll();
     assert(j[0][0].disposes==1&&!j[0][0].finishes&&j[0][0].works==1);
     assert(j[1][0].result==42&&j[1][0].finishes==1&&j[2][0].finishes==1);
     assert(j[0][8].job.thread&&j[1][4].job.thread&&j[2][4].job.thread);

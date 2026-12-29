@@ -1,14 +1,18 @@
 /* Worker-only Shell enumeration and icon lookup. A job identity on each node
    protects against recycled HTREEITEM values and refresh/close races. */
 #include "portable_tree_policy.h"
+#define SFGAO_CANRENAME 0x10u
+#define SFGAO_CANDELETE 0x20u
+#define SFGAO_HASPROPSHEET 0x40u
+#define ITEM_ACTIONS (SFGAO_CANRENAME|SFGAO_CANDELETE|SFGAO_HASPROPSHEET)
 typedef struct TreeChild {
     struct TreeChild *next;
     PIDL full,relative;LPWSTR archive_path;
-    BOOL expandable,computer_root,portable_branch;
+    BOOL expandable,computer_root,portable_branch;DWORD shell_actions;
     WCHAR label[260];
 } TreeChild;
 typedef struct {
-    AsyncJob job;HANDLE handle;PIDL parent;
+    AsyncJob job;HANDLE handle,deleted_item;PIDL parent;
     TreeChild *children;BOOL expand,refresh,computer_root,portable_branch,desktop;
 } TreeRequest;
 static void free_tree_children(TreeChild *c){
@@ -76,7 +80,7 @@ static void tree_request_work(AsyncJob *base){
                 if(parsing)CoTaskMemFree(parsing);
             }
             if(hidden){CoTaskMemFree(full);CoTaskMemFree(rel);rel=NULL;got=0;continue;}
-            DWORD attrs=SFGAO_HASSUBFOLDER|SFGAO_FOLDER|PORTABLE_FILESYSTEM|PORTABLE_STREAM;
+            DWORD attrs=ITEM_ACTIONS|SFGAO_HASSUBFOLDER|SFGAO_FOLDER|PORTABLE_FILESYSTEM|PORTABLE_STREAM;
             if(broad)attrs|=PORTABLE_BROWSABLE|PORTABLE_FILESYSTEM|PORTABLE_STREAM|PORTABLE_STORAGE_ANCESTOR;
             HRESULT ah=folder->v->GetAttributesOf(folder,1,&rel,&attrs);
             BOOL candidate=tree_container_candidate(broad,FAILED(ah),attrs);
@@ -94,6 +98,7 @@ static void tree_request_work(AsyncJob *base){
             if(!FAILED(name_hr)&&name&&*name&&lstrcmpiW(name,L"desktop.ini")&&(candidate||is_computer||archive_path)){
                 TreeChild *c=CoTaskMemAlloc(sizeof(*c));
                 if(c){c->full=full;c->relative=rel;c->archive_path=archive_path;archive_path=NULL;c->computer_root=is_computer;c->portable_branch=tree_portable_child(broad,FAILED(ah),attrs);
+                    c->shell_actions=FAILED(ah)?0:attrs&ITEM_ACTIONS;
                     /* A real directory may contain only 7z files, invisible to SFGAO_HASSUBFOLDER. */
                     c->expandable=c->archive_path||tree_child_expandable(is_computer,c->portable_branch,FAILED(ah),attrs)||(!FAILED(ah)&&(attrs&PORTABLE_FILESYSTEM)&&(attrs&SFGAO_FOLDER)&&!(attrs&PORTABLE_STREAM));
                     c->next=NULL;lstrcpynW(c->label,name,260);*tail=c;tail=&c->next;full=NULL;rel=NULL;}
@@ -136,13 +141,16 @@ static void tree_request_finish(AsyncJob *base){
         else if(lstrcmpW(n->label,c->label)){
             lstrcpynW(n->label,c->label,260);FAV_TVITEMW item={0};item.hItem=h;item.mask=TVIF_TEXT;item.pszText=n->label;SendMessageW(tree_host,TVM_SETITEMW,0,(LPARAM)&item);
         }
-        if(n){n->computer_root=c->computer_root;n->portable_branch=c->portable_branch;n->favorite_rank=rank++;if(n->computer_root){computer_node=h;computer_poll_tick=GetTickCount();}}
+        if(n){n->shell_actions=c->shell_actions;n->computer_root=c->computer_root;n->portable_branch=c->portable_branch;n->favorite_rank=rank++;if(n->computer_root){computer_node=h;computer_poll_tick=GetTickCount();}}
     }
     if(r->refresh){
         int previous=-1;
         for(HANDLE h=tree_next(r->handle,TVGN_CHILD);h;){
             HANDLE next=tree_next(h,TVGN_NEXT);NavNode *n=tree_node(h);
-            if(n&&n->favorite_rank<0){SendMessageW(tree_host,TVM_DELETEITEM,0,(LPARAM)h);changed=1;}
+            if(n&&n->favorite_rank<0){
+                if(h==r->deleted_item&&n->pidl)follow_tree_delete(n->pidl,r->parent);
+                SendMessageW(tree_host,TVM_DELETEITEM,0,(LPARAM)h);changed=1;
+            }
             else if(n){if(n->favorite_rank<previous)changed=1;previous=n->favorite_rank;}
             h=next;
         }

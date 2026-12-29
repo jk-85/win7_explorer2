@@ -115,6 +115,7 @@ static void detect_windows_version(void){ExplorerVersion v={0};v.size=sizeof(v);
 #define VK_F5 0x74
 #define VK_F6 0x75
 #define VK_F1 0x70
+#define VK_F2 0x71
 #define TCM_DELETEITEM 0x1308
 #define NM_CLICK ((UINT)-2)
 #define MF_STRING 0
@@ -419,7 +420,11 @@ static const GUID IID_IFolderView={0xcde725b0,0xccc9,0x4519,{0x91,0x7e,0x32,0x5d
 #include "column_manager.h"
 #include "folder_view_state.h"
 typedef struct FolderView2 FolderView2;
-typedef struct { FolderViewVtbl base; HRESULT (WINAPI *SetGroupBy)(FolderView2*,const PropertyKey*,BOOL); HRESULT (WINAPI *GetGroupBy)(FolderView2*,PropertyKey*,BOOL*); void *reserved_before_flags[5]; HRESULT (WINAPI *SetCurrentFolderFlags)(FolderView2*,DWORD,DWORD); HRESULT (WINAPI *GetCurrentFolderFlags)(FolderView2*,DWORD*); HRESULT (WINAPI *GetSortColumnCount)(FolderView2*,int*); HRESULT (WINAPI *SetSortColumns)(FolderView2*,const SortColumn*,int); HRESULT (WINAPI *GetSortColumns)(FolderView2*,SortColumn*,int); void *reserved_after_sort[4]; HRESULT (WINAPI *GetSelectionState)(FolderView2*,PIDL,DWORD*); HRESULT (WINAPI *InvokeVerbOnSelection)(FolderView2*,const char*); HRESULT (WINAPI *SetViewModeAndIconSize)(FolderView2*,UINT,int); HRESULT (WINAPI *GetViewModeAndIconSize)(FolderView2*,UINT*,int*); } FolderView2Vtbl;
+typedef struct { FolderViewVtbl base; HRESULT (WINAPI *SetGroupBy)(FolderView2*,const PropertyKey*,BOOL); HRESULT (WINAPI *GetGroupBy)(FolderView2*,PropertyKey*,BOOL*); void *reserved_before_flags[5]; HRESULT (WINAPI *SetCurrentFolderFlags)(FolderView2*,DWORD,DWORD); HRESULT (WINAPI *GetCurrentFolderFlags)(FolderView2*,DWORD*); HRESULT (WINAPI *GetSortColumnCount)(FolderView2*,int*); HRESULT (WINAPI *SetSortColumns)(FolderView2*,const SortColumn*,int); HRESULT (WINAPI *GetSortColumns)(FolderView2*,SortColumn*,int); void *reserved_after_sort[4]; HRESULT (WINAPI *GetSelectionState)(FolderView2*,PIDL,DWORD*); HRESULT (WINAPI *InvokeVerbOnSelection)(FolderView2*,const char*); HRESULT (WINAPI *SetViewModeAndIconSize)(FolderView2*,UINT,int); HRESULT (WINAPI *GetViewModeAndIconSize)(FolderView2*,UINT*,int*);
+    void *reserved_before_rename[4];
+    HRESULT (WINAPI *DoRename)(FolderView2*);
+} FolderView2Vtbl;
+_Static_assert(__builtin_offsetof(FolderView2Vtbl,DoRename)==41*8,"IFolderView2::DoRename ABI");
 struct FolderView2 { const FolderView2Vtbl *v; };
 _Static_assert(sizeof(FolderViewVtbl)==17*8 && __builtin_offsetof(FolderView2Vtbl,SetGroupBy)==17*8 && __builtin_offsetof(FolderView2Vtbl,GetGroupBy)==18*8 && __builtin_offsetof(FolderView2Vtbl,SetCurrentFolderFlags)==24*8 && __builtin_offsetof(FolderView2Vtbl,GetSortColumnCount)==26*8 && __builtin_offsetof(FolderView2Vtbl,GetSortColumns)==28*8 && __builtin_offsetof(FolderView2Vtbl,SetViewModeAndIconSize)==35*8,"IFolderView2 ABI");
 static const GUID IID_IFolderView2={0x1af3a467,0x214f,0x4298,{0x90,0x8e,0x06,0xb0,0x3e,0x0b,0x39,0xf9}};
@@ -528,7 +533,7 @@ static POINT split_press_pt,split_last_pt;
 static DWORD split_press_time,split_last_time;
 static BOOL split_click_candidate,split_double_pending;
 static HINSTANCE instance;
-static WCHAR inputpath[PATH_CAP],new_path[PATH_CAP],initial_path[PATH_CAP],address_display_check[PATH_CAP];
+static WCHAR inputpath[PATH_CAP],new_path[PATH_CAP],address_display_check[PATH_CAP];
 static PIDL recent_fallback_pidl,favorites_namespace_pidl,links_folder_pidl;
 static const WCHAR main_class[]=L"Explorer2.Native.Main";
 static const WCHAR host_class[]=L"Explorer2.Native.Host";
@@ -565,6 +570,7 @@ static BOOL visible(int slot){return valid(slot)&&active>=0&&root_of(slot)==root
 static void cancel_timer(int slot){if(!valid(slot))return;Pane *t=&tabs[slot];if(t->timer_pending)KillTimer(mainwin,TIMER_ADDRESS+slot);t->timer_pending=0;t->address_explicit_pending=0;}
 /* Keep canonical parsing names for navigation and filesystem operations. */
 static BOOL archive_ole_drag;
+static HANDLE tree_edit_item;
 #include "async_jobs.inc"
 static BOOL queue_nav(int,LPCWSTR,PIDL,BOOL,BOOL,HANDLE,UINT,BOOL);
 static BOOL queue_address_nav(int,LPCWSTR,BOOL);
@@ -996,7 +1002,7 @@ static void switch_tab(int pos){
     show_pane(root,1);show_pane(root+1,1);layout();invalidate_item_counts();update_item_counts();
     refresh_address(root,1);refresh_address(root+1,1);focus_tab_or_pane();release_tree_viewport();request_tree_sync();
 }
-static HRESULT create_browser(int slot,LPCWSTR path,const GUID *known){
+static HRESULT create_browser(int slot,const GUID *known){
     Pane *t=&tabs[slot];HRESULT hr;
     t->events.v=&events_vtbl;t->events.refs=1;t->events.index=slot;
     t->status=ready;
@@ -1014,7 +1020,6 @@ static HRESULT create_browser(int slot,LPCWSTR path,const GUID *known){
     t->advised=1;
     t->first_navigation=1;
     hr=browse_known(slot,known);if(FAILED(hr)){t->first_navigation=1;hr=browse_known(slot,&FOLDERID_Desktop);}
-    if(!FAILED(hr)&&path&&*path&&!is_computer_path(path))queue_nav(slot,path,NULL,0,0,NULL,0,1);
     return hr;
 }
 static void release_pane(int slot){
@@ -1086,8 +1091,6 @@ static BOOL add_tab(void){
     if(!menu_loop)clear_native_menus();
     if(closing||mutating||navigation_depth)return 0;
     if(count>=MAX_TABS){set_status(active,L"Maximal 64 Tabs möglich.");return 0;}
-    /* Both views start from the same selected folder, even if callbacks change focus. */
-    if(valid(active))lstrcpynW(initial_path,tabs[active].search_result&&tabs[active].search_scope_path?tabs[active].search_scope_path:tabs[active].path,PATH_CAP);else initial_path[0]=0;
     mutating=1;
     int root=0;while(root<MAX_PANES&&valid(root))root+=2;
     if(root>=MAX_PANES){mutating=0;return 0;}
@@ -1095,8 +1098,8 @@ static BOOL add_tab(void){
     TCITEMW item={0};item.mask=TCIF_TEXT;item.pszText=(LPWSTR)L"Computer";
     if(SendMessageW(tabbar,TCM_INSERTITEMW,count,(LPARAM)&item)==-1){release_pane(root);release_pane(root+1);mutating=0;return 0;}
     order[count++]=root;last_pane[root/2]=root;layout();
-    HRESULT hr=create_browser(root,initial_path,&FOLDERID_Computer);
-    if(!FAILED(hr))hr=create_browser(root+1,initial_path,&FOLDERID_Computer);
+    HRESULT hr=create_browser(root,&FOLDERID_Computer);
+    if(!FAILED(hr))hr=create_browser(root+1,&FOLDERID_Computer);
     if(FAILED(hr)){
         SendMessageW(tabbar,TCM_DELETEITEM,--count,0);release_pane(root);release_pane(root+1);
         SendMessageW(tabbar,TCM_SETCURSEL,(WPARAM)position(active),0);mutating=0;
@@ -1268,22 +1271,20 @@ static BOOL is_edit(HWND f){
     WCHAR cls[64];if(!GetClassNameW(f,cls,64))return 0;
     return !lstrcmpiW(cls,L"Edit")||!lstrcmpiW(cls,L"RichEdit20W")||!lstrcmpiW(cls,L"RICHEDIT50W");
 }
+static HRESULT invoke_shell_verb(ContextMenu *cm,const char *verb){
+    HMENU temp=CreatePopupMenu();if(!temp)return E_FAIL;
+    HRESULT hr=cm->v->QueryContextMenu(cm,temp,0,1,0x7fff,0x10);
+    if(!FAILED(hr)){
+        CMINVOKECOMMANDINFO ci={0};ci.cbSize=sizeof(ci);ci.hwnd=mainwin;ci.lpVerb=verb;ci.nShow=SW_SHOW;
+        hr=cm->v->InvokeCommand(cm,&ci);
+    }
+    DestroyMenu(temp);return hr;
+}
 static void shell_verb(UINT scope,const char *verb){
     ShellView *v=current_view();if(!v)return;
     if(scope==SVGIO_SELECTION&&verb[0]=='o'&&verb[1]=='p'&&verb[2]=='e'&&verb[3]=='n'&&!verb[4]&&valid(active)&&tabs[active].archive_site&&archive_default_command_impl(&tabs[active].archive_site->dialog,v,0)==S_OK){v->v->Release(v);return;}
     ContextMenu *cm=NULL;HRESULT hr=v->v->GetItemObject(v,scope,&IID_IContextMenu,(void**)&cm);
-    if(!FAILED(hr)&&cm){
-        HMENU temp=CreatePopupMenu();
-        if(temp){
-            hr=cm->v->QueryContextMenu(cm,temp,0,1,0x7fff,0x10);
-            if(!FAILED(hr)){
-                CMINVOKECOMMANDINFO ci={0};ci.cbSize=sizeof(ci);ci.hwnd=mainwin;ci.lpVerb=verb;ci.nShow=SW_SHOW;
-                hr=cm->v->InvokeCommand(cm,&ci);
-            }
-            DestroyMenu(temp);
-        }else hr=E_FAIL;
-        cm->v->Release(cm);
-    }else hr=E_FAIL;
+    if(!FAILED(hr)&&cm){hr=invoke_shell_verb(cm,verb);cm->v->Release(cm);}else hr=E_FAIL;
     v->v->Release(v);
     if(FAILED(hr)&&active>=0)set_status(active,L"Befehl ist für die aktuelle Auswahl nicht verfügbar.");
 }
@@ -1354,6 +1355,12 @@ static void help(void){MessageBoxW(mainwin,UI(L"Explorer2 – Bedienung\r\n\r\nN
 #include "language_ui.inc"
 static void command(UINT id){
     if(id==ID_LANGUAGE_DE||id==ID_LANGUAGE_EN){change_language(id==ID_LANGUAGE_EN);return;}
+    if(id==28690||id==ID_RENAME){
+        BOOL from_menu=id==28690&&menu_slot>=0;
+        rename_selection(from_menu?menu_focus:GetFocus(),from_menu?menu_slot:active);
+        return;
+    }
+    if(tree_item_command(id))return;
     if(archive_menu_action(active,id))return;
     if(id==ID_OPEN){shell_verb(SVGIO_SELECTION,"open");return;}
     if(original_menu_command(id))return;
@@ -1368,7 +1375,6 @@ static void command(UINT id){
     case ID_NEW_FOLDER:new_folder();break;
     case ID_OPEN:shell_verb(SVGIO_SELECTION,"open");break;
     case ID_PROPERTIES:shell_verb(SVGIO_SELECTION,"properties");break;
-    case ID_RENAME:shell_verb(SVGIO_SELECTION,"rename");break;
     case ID_DELETE:if(is_edit(focus))SendMessageW(focus,WM_CLEAR,0,0);else shell_verb(SVGIO_SELECTION,"delete");break;
     case ID_CUT:if(is_edit(focus))SendMessageW(focus,WM_CUT,0,0);else shell_verb(SVGIO_SELECTION,"cut");break;
     case ID_COPY:if(is_edit(focus))SendMessageW(focus,WM_COPY,0,0);else shell_verb(SVGIO_SELECTION,"copy");break;
@@ -1418,18 +1424,19 @@ static void restore_bounds(int *x,int *y,int *w,int *h){
 static LRESULT WINAPI main_proc(HWND h,UINT m,WPARAM w,LPARAM l){
     switch(m){
     case WM_ACTIVATE:{
-        /* Keep the native list's selection and keyboard position across an
-           external viewer. A click on a different control takes precedence. */
+        /* Return to the tree or file list after a Shell dialog or viewer.
+           A click on a different control takes precedence. */
         static HWND file_focus;
         if((w&0xffffu)==0){ /* WA_INACTIVE */
             HWND f=GetFocus();
-            file_focus=valid(active)&&f&&IsChild(tabs[active].host,f)&&!is_edit(f)?f:NULL;
+            file_focus=valid(active)&&f&&(f==tree_host||IsChild(tabs[active].host,f))&&!is_edit(f)?f:NULL;
             break;
         }
         HWND f=file_focus;file_focus=NULL;
         if(w!=1u||!f||closing||mutating)break; /* Only WA_ACTIVE, not minimized. */
         LRESULT result=DefWindowProcW(h,m,w,l);
         if(GetFocus()==h&&IsWindowEnabled(h)){
+            if(f==tree_host&&IsWindowVisible(f)&&IsWindowEnabled(f)){SetFocus(f);return result;}
             HWND view=pane_view_window(active);
             if(view&&f==view)focus_file_pane(active);
             else if(view&&IsChild(view,f)&&IsWindowVisible(f)&&IsWindowEnabled(f))SetFocus(f);
@@ -1484,6 +1491,7 @@ static LRESULT WINAPI main_proc(HWND h,UINT m,WPARAM w,LPARAM l){
     case WM_APP_TREE_SYNC:sync_tree_now();return 0;
     case WM_APP_TREE_NAV:run_tree_navigation();return 0;
     case WM_APP_TREE_CONTEXT:run_tree_context();return 0;
+    case WM_APP_TREE_RENAME:finish_tree_rename();return 0;
     case WM_APP_FAVORITES_REFRESH:favorite_refresh();return 0;
     case WM_NOTIFY:{
         NMHDR *hdr=(NMHDR*)l;
@@ -1564,7 +1572,13 @@ static BOOL handle_keys(MSG *msg){
     HWND f=GetFocus();if(!f||(f!=mainwin&&!IsChild(mainwin,f)))return 0;
     sync_pane(f);if(mutating||menu_preparing||menu_command_running||menu_loop)return 0;
     BOOL ctrlkey=GetKeyState(VK_CONTROL)<0,altkey=GetKeyState(VK_MENU)<0,shift=GetKeyState(VK_SHIFT)<0;
-    if(!altkey&&!ctrlkey&&msg->wParam==0x2eu&&f==tree_host&&delete_selected_favorite())return 1;
+    if(!altkey&&!ctrlkey&&!shift&&msg->wParam==VK_F2&&f==tree_host){
+        rename_selection(f,active);return 1;
+    }
+    if(f==tree_host&&!ctrlkey){
+        if(!altkey&&msg->wParam==0x2eu)return tree_item_command(ID_DELETE);
+        if(altkey&&msg->wParam==VK_RETURN)return tree_item_command(ID_PROPERTIES);
+    }
     if(ctrlkey&&!altkey){
         if(!shift&&msg->wParam=='V'&&valid(active)&&!archive_is_active(active)&&!is_edit(f)){
             Pane *t=&tabs[active];

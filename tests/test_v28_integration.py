@@ -8,7 +8,7 @@ assert 'n->favorite_target?ILClone(n->favorite_target):NULL' in s
 assert 'r->job.lane=ASYNC_FAVORITE' in (p/'src/favorite_target.inc').read_text()
 assert 'action==FAVORITE_MENU_REMOVE' in ctx and 'removed=remove_favorite(&source);' in ctx
 assert 'else if(action!=FAVORITE_MENU_NATIVE)chosen=0;' in ctx
-assert 'delete_selected_favorite()' in (p/'src/explorer2.c').read_text()
+assert 'delete_selected_favorite()' in ctx and 'tree_item_command(ID_DELETE)' in (p/'src/explorer2.c').read_text()
 mock=r'''
 #include <assert.h>
 #include <stdint.h>

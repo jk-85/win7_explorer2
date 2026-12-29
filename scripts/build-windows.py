@@ -28,7 +28,7 @@ IMPORTS = {
     'comctl32': 'InitCommonControlsEx SetWindowSubclass RemoveWindowSubclass DefSubclassProc ImageList_Create ImageList_ReplaceIcon ImageList_Destroy ImageList_GetIcon PropertySheetW',
     'ole32': 'OleInitialize OleUninitialize CoCreateInstance CoTaskMemFree CoTaskMemAlloc RegisterDragDrop RevokeDragDrop PropVariantClear CoCreateGuid ReleaseStgMedium DoDragDrop',
     'propsys': 'PSGetPropertyKeyFromName PSGetPropertyDescription',
-    'shell32': 'SHParseDisplayName SHGetNameFromIDList SHGetKnownFolderIDList SHGetKnownFolderPath SHGetPropertyStoreFromIDList CommandLineToArgvW ShellExecuteW ShellAboutW SHCreateItemFromIDList SHGetSpecialFolderLocation SHGetIDListFromObject SHCreateItemFromParsingName SHGetFileInfoW SHGetDesktopFolder SHBindToParent ILClone ILGetSize ILCombine ILIsEqual ILIsParent ILRemoveLastID ExtractIconExW SHCreateShellItemArrayFromDataObject SHCreateShellItemArrayFromIDLists SHGetStockIconInfo SHObjectProperties SHGetImageList DragQueryFileW SHCreateDataObject ILFindLastID',
+    'shell32': 'SHParseDisplayName SHGetNameFromIDList SHGetKnownFolderIDList SHGetKnownFolderPath SHGetPropertyStoreFromIDList CommandLineToArgvW ShellExecuteW ShellAboutW SHCreateItemFromIDList SHGetSpecialFolderLocation SHGetIDListFromObject SHCreateItemFromParsingName SHGetFileInfoW SHGetDesktopFolder SHBindToParent ILClone ILGetSize ILCombine ILIsEqual ILIsParent ILRemoveLastID ExtractIconExW SHCreateShellItemArrayFromDataObject SHCreateShellItemArrayFromIDLists SHGetStockIconInfo SHObjectProperties SHGetImageList DragQueryFileW SHCreateDataObject ILFindLastID ILFindChild',
     'shlwapi': 'SHAutoComplete',
     'uxtheme': 'SetWindowTheme',
     'mpr': 'WNetConnectionDialog WNetDisconnectDialog',
