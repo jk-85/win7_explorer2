@@ -1,4 +1,4 @@
-; Explorer2 per-user x64 setup. Compatible with NSIS 3.08 (Unicode).
+; Explorer2 all-users x64 setup. Compatible with NSIS 3.08 (Unicode).
 ; Compile this script with normal NSIS directory handling, or use the root build-installer.cmd.
 ; Enforce the compiler version even when invoked directly from the NSIS GUI.
 !if "${NSIS_VERSION}" != "v3.08"
@@ -15,10 +15,10 @@ Unicode true
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Explorer2"
 Name "${PRODUCT} (x64)"
 OutFile "..\bin\Explorer2-Setup-x64.exe"
-InstallDir "$LOCALAPPDATA\Programs\Explorer2"
+InstallDir "$PROGRAMFILES64\Explorer2"
 ; Keep the default registry view for both InstallDirRegKey and registry writes.
-InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
-RequestExecutionLevel user
+InstallDirRegKey HKLM "${UNINSTALL_KEY}" "InstallLocation"
+RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 ShowInstDetails show
 ShowUninstDetails show
@@ -45,7 +45,7 @@ LangString CloseExplorer ${LANG_ENGLISH} "Explorer2 could not be removed. Close 
 LangString CloseExplorer ${LANG_GERMAN} "Explorer2 konnte nicht entfernt werden. Explorer2 schliessen und Deinstallation wiederholen."
 
 Function .onInit
-    SetShellVarContext current
+    SetShellVarContext all
     ${IfNot} ${RunningX64}
         Goto unsupported
     ${EndIf}
@@ -65,7 +65,7 @@ FunctionEnd
 
 Section "Explorer2" SEC_MAIN
     SectionIn RO
-    SetShellVarContext current
+    SetShellVarContext all
     SetOverwrite on
     ClearErrors
     SetOutPath "$INSTDIR"
@@ -89,13 +89,13 @@ Section "Explorer2" SEC_MAIN
     CreateDirectory "$SMPROGRAMS\Explorer2"
     CreateShortCut "$SMPROGRAMS\Explorer2\Explorer2.lnk" "$INSTDIR\Explorer2.exe"
     IfErrors install_failed
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT} (x64)"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\Explorer2.exe,0"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '$\"$INSTDIR\Uninstall.exe$\" /S'
-    WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
-    WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT} (x64)"
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\Explorer2.exe,0"
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "QuietUninstallString" '$\"$INSTDIR\Uninstall.exe$\" /S'
+    WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1
+    WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
     IfErrors install_failed
     Goto install_done
 install_failed:
@@ -106,7 +106,7 @@ install_done:
 SectionEnd
 
 Function un.onInit
-    SetShellVarContext current
+    SetShellVarContext all
 FunctionEnd
 
 Section "Uninstall"
@@ -127,11 +127,11 @@ Section "Uninstall"
     RMDir "$INSTDIR\third_party\7zip-26.06"
     RMDir "$INSTDIR\third_party"
     ; Do not remove the registration or shortcut for a newer install elsewhere.
-    ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+    ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "InstallLocation"
     StrCmp $0 $INSTDIR 0 uninstall_files_done
     Delete "$SMPROGRAMS\Explorer2\Explorer2.lnk"
     RMDir "$SMPROGRAMS\Explorer2"
-    DeleteRegKey HKCU "${UNINSTALL_KEY}"
+    DeleteRegKey HKLM "${UNINSTALL_KEY}"
 uninstall_files_done:
     ; Leave user preferences in HKCU\Software\Explorer2 and any unknown files.
     Delete "$INSTDIR\Uninstall.exe"
