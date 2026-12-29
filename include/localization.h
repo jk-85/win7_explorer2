@@ -95,6 +95,7 @@ static const UiTranslation ui_translations[]={
     {L"Ausgewählte Elemente und gegebenenfalls deren Unterordner endgültig aus dem 7z-Archiv löschen?",L"Permanently delete the selected items and any subfolders from the 7z archive?"},
     {L"Löschen",L"Delete"},
     {L"Umbenennen",L"Rename"},
+    {L"Das Element konnte nicht umbenannt werden.",L"The item could not be renamed."},
     {L"Öffnen",L"Open"},
     {L"Umbennen",L"Rename"},
     {L"SHA256 Summe in Zwischenablage kopieren",L"Copy SHA256 checksum to clipboard"},
